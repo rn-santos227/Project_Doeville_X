@@ -1,4 +1,14 @@
 .git
+.vscode
+.idea
 build
 bin
 lib
+cache
+__pycache__
+**/__pycache__
+*.pyc
+*.pyo
+*.log
+.venv
+venv

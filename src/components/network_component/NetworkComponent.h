@@ -2,6 +2,7 @@
 #define NETWORK_COMPONENT_H
 
 #include "NetworkData.h"
+#include <memory>
 
 #include "components/BaseComponent.h"
 #include "services/network/NetworkService.h"
@@ -14,7 +15,7 @@ namespace Project::Components {
   class NetworkComponent : public BaseComponent {
   public:
     NetworkComponent(Project::Utilities::LogsManager& logsManager, Project::Services::NetworkService& service);
-    ~NetworkComponent() override = default;
+    ~NetworkComponent() override;
 
     Project::Entities::Entity* getOwner() const override { return owner; }
     ComponentType getType() const override { return ComponentType::NETWORK; }
@@ -36,6 +37,8 @@ namespace Project::Components {
     Project::Services::NetworkService& network;
     NetworkData data;
     std::string lastPayload;
+    std::size_t subscription = 0;
+    std::shared_ptr<int> lifetime = std::make_shared<int>(0);
 
     void applyPayload(const Project::Services::NetworkService::Payload& payload);
   };

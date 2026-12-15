@@ -3,6 +3,8 @@
 
 #include "PhysicsData.h"
 
+#include <unordered_set>
+
 #include "components/BaseComponent.h"
 #include "components/bounding_box_component/SurfaceType.h"
 #include "libraries/constants/Constants.h"
@@ -25,7 +27,7 @@ namespace Project::Components {
     Project::Entities::Entity* getOwner() const override { return owner; }
     ComponentType getType() const override { return ComponentType::PHYSICS; }
 
-    void resolveCollisionWith(PhysicsComponent* other, float restitution);
+    void resolveCollisionWith(PhysicsComponent* other, float restitution, SDL_FPoint normal = {0.0f, 0.0f}, float contactFriction = -1.0f);
 
     void update(float deltaTime) override;
     void render() override {}
@@ -132,6 +134,8 @@ namespace Project::Components {
     bool& isStatic = data.isStatic;
     bool& isKinematic = data.isKinematic;
     bool lastCollidedWithStatic = false;
+    std::unordered_set<BoundingBoxComponent*> triggeredColliders;
+    float inverseMass() const;
 
     SDL_FRect unionRect(const SDL_FRect& a, const SDL_FRect& b) const;
 
@@ -194,11 +198,9 @@ namespace Project::Components {
     );
 
     bool computeBounds(Project::Components::BoundingBoxComponent* box, SDL_FRect& bounds) const;
-    bool shouldExitEarly();
     
-    void applyFriction(float fric);
     void syncPositionWithComponents(float x, float y);
-    void updateRotationState(float deltaTime, bool collisionOccurred);
+    void updateRotationState(float deltaTime);
   };
 }
 

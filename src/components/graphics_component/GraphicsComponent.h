@@ -47,6 +47,8 @@ namespace Project::Components {
     static Project::Handlers::CameraHandler* getCameraHandler();
     
     ComponentType getType() const override { return ComponentType::GRAPHICS; }
+    Project::Entities::Entity* getOwner() const override { return owner; }
+    void setEntityReference(Project::Entities::Entity* entity) { owner = entity; }
 
     void update(float deltaTime) override;
     void render() override;
@@ -106,6 +108,7 @@ namespace Project::Components {
     static std::size_t getTextureMemory(SDL_Texture* tex);
 
     SDL_Renderer* renderer;
+    Project::Entities::Entity* owner = nullptr;
     SDL_FRect boundingBox{0.0f, 0.0f, 0.0f, 0.0f};
     
     Project::Handlers::ResourcesHandler* resourcesHandler;

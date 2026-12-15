@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include "utilities/exception/CrashReporter.h"
 #include <thread>
 
 #include "helpers/null_checker/NullChecker.h"
@@ -53,139 +55,130 @@ namespace Project::Core {
     if (gameStateManager && cursorHandler) {
       gameStateManager->setCursorHandler(cursorHandler.get());
     }
-    cleanupHandlers.emplace_back(platform.get(), "Platform is null.");
-    cleanupHandlers.emplace_back(gameStateManager.get(), "GameStateManager is null.");
-    cleanupHandlers.emplace_back(cursorHandler.get(), "CursorHandler is null.");
-    cleanupHandlers.emplace_back(fontHandler.get(), "FontHandler is null.");
-    cleanupHandlers.emplace_back(resourcesHandler.get(), "ResourcesHandler is null.");
   }
-  
-  GameEngine::~GameEngine() {
-    if (isRunning) {
-      clean();
-    }
-  }
+
+  GameEngine::~GameEngine() { clean(); }
 
   void GameEngine::init() {
-    try {
-      if (logsManager.checkAndLogError(!configReader.loadConfig(Keys::CONFIG_FILE), "Failed to load config.ini")) {
-        throw EngineException("Failed to load configuration", Project::Utilities::ErrorCategory::CONFIG);
-      }
-
-      if (componentsFactory) {
-        componentsFactory->configurePools();
-      }
-
-      std::string title = configReader.getValue(Keys::WINDOW_SECTION, Keys::WINDOW_TITLE, Constants::PROJECT_NAME);
-      int screenWidth = configReader.getIntValue(Keys::WINDOW_SECTION, Keys::WINDOW_WIDTH, Constants::DEFAULT_SCREEN_WIDTH);
-      int screenHeight = configReader.getIntValue(Keys::WINDOW_SECTION, Keys::WINDOW_HEIGHT, Constants::DEFAULT_SCREEN_HEIGHT);
-      bool isFullscreen = configReader.getBoolValue(Keys::WINDOW_SECTION, Keys::WINDOW_FULLSCREEN, false);
-      
-      bool opengl = configReader.getBoolValue(Keys::VIDEO_SECTION, Keys::VIDEO_OPENGL, true);
-      bool vsync = configReader.getBoolValue(Keys::VIDEO_SECTION, Keys::VIDEO_VSYNC, true);
-
-      // if (opengl) {
-      //   platform->setRendererAPI(std::make_unique<Project::Platform::OpenGLRenderer>());
-      // } else {
-      //   platform->setRendererAPI(std::make_unique<Project::Platform::VulkanRenderer>());
-      // }
-
-      if (!platform->init(title, screenWidth, screenHeight, isFullscreen, vsync, opengl)) {
-        logsManager.logError("Failed to initialize SDL platform.");
-        throw EngineException("SDL initialization failed", Project::Utilities::ErrorCategory::SDL);
-      }
-
-      SDL_ShowCursor(SDL_DISABLE);
-      std::string fontRelPath = configReader.getValue(Keys::FONT_SECTION, Keys::FONT_DEFAULT_PATH, Constants::DEFAULT_FONT_PATH);
-      if (!Project::Helpers::checkNotNull(logsManager, resourcesHandler.get(), "ResourcesHandler is null.")) {
-        throw EngineException("ResourcesHandler is null", Project::Utilities::ErrorCategory::RESOURCE);
-      }
-      std::string fontPath = resourcesHandler->getResourcePath(fontRelPath);
-
-      if (!Project::Helpers::checkNotNull(logsManager, screenHandler.get(), "ScreenHandler is null.")) {
-        throw EngineException("ScreenHandler is null", Project::Utilities::ErrorCategory::SDL);
-      }
-
-      if (logsManager.checkAndLogError(!screenHandler->init(), "Screen Handler initialization failed!")) {
-        isRunning = false;
-        logsManager.flushLogs();
-        throw EngineException("Screen handler initialization failed", Project::Utilities::ErrorCategory::SDL);
-      }
-
-      if (!Project::Helpers::checkNotNull(logsManager, fontHandler.get(), "FontHandler is null.")) {
-        throw EngineException("FontHandler is null", Project::Utilities::ErrorCategory::RESOURCE);
-      }
-
-      if (logsManager.checkAndLogError(!fontHandler->loadFont(Constants::DEFAULT_FONT, fontPath.c_str(), Constants::DEFAULT_FONT_SIZE), "Failed to load required font 'system'!")) {
-        logsManager.flushLogs();
-        throw EngineException("Font load failed", Project::Utilities::ErrorCategory::RESOURCE);
-      }
-
-      if (!(IMG_Init(IMG_INIT_PNG) & IMG_INIT_PNG)) {
-        logsManager.logError("Failed to initialize SDL_image for PNG: " + std::string(IMG_GetError()));
-        throw EngineException("SDL_image initialization failed", Project::Utilities::ErrorCategory::SDL);
-      }
-
-      if (Project::Helpers::checkNotNull(logsManager, componentsFactory.get(), "ComponentsFactory is null.")) {
-        componentsFactory->setRenderer(screenHandler->getRenderer());
-      } else {
-        throw EngineException("ComponentsFactory is null", Project::Utilities::ErrorCategory::RESOURCE);
-      }
-
-      if (Project::Helpers::checkNotNull(logsManager, keyHandler.get(), "KeyHandler is null.")) {
-        keyHandler->setKeyBinding(Project::Handlers::KeyAction::HELP_TOGGLE, Constants::KEY_FUNC_HELP);
-      } else {
-        throw EngineException("KeyHandler is null", Project::Utilities::ErrorCategory::INPUT);
-      }
-
-      auto& threadPool = Project::Utilities::ThreadPool::getInstance();
-      threadPool.setLogger(&logsManager);
-      logsManager.logMessage("Game Engine has been initialized successfully.");
-      logsManager.flushLogs();
-      isRunning = true;
-    } catch (const Project::Utilities::EngineException& e) {
-      logsManager.logError(e.what());
-      logsManager.flushLogs();
-      isRunning = false;
-    } catch (const std::exception& e) {
-      logsManager.logError(std::string("Unhandled exception: ") + e.what());
-      logsManager.flushLogs();
-      isRunning = false;
+    Project::Utilities::CrashReporter::setPhase("initialization");
+    if (cleaned || isRunning) throw EngineException("Engine cannot be initialized in its current state", Project::Utilities::ErrorCategory::RUNTIME);
+    if (logsManager.checkAndLogError(!configReader.loadConfig(Keys::CONFIG_FILE), "Failed to load config.ini")) {
+      throw EngineException("Failed to load configuration", Project::Utilities::ErrorCategory::CONFIG);
     }
+
+    if (componentsFactory) {
+      componentsFactory->configurePools();
+    }
+
+    std::string title = configReader.getValue(Keys::WINDOW_SECTION, Keys::WINDOW_TITLE, Constants::PROJECT_NAME);
+    int screenWidth = configReader.getIntValue(Keys::WINDOW_SECTION, Keys::WINDOW_WIDTH, Constants::DEFAULT_SCREEN_WIDTH);
+    int screenHeight = configReader.getIntValue(Keys::WINDOW_SECTION, Keys::WINDOW_HEIGHT, Constants::DEFAULT_SCREEN_HEIGHT);
+    maxFPS = configReader.getDoubleValue(Keys::WINDOW_SECTION, "max_fps", Constants::DEFAULT_MAX_FPS);
+    if (!std::isfinite(maxFPS) || maxFPS <= 0) maxFPS = Constants::DEFAULT_MAX_FPS;
+    maxFPS = std::clamp(maxFPS, 1.0, 1000.0);
+    bool isFullscreen = configReader.getBoolValue(Keys::WINDOW_SECTION, Keys::WINDOW_FULLSCREEN, false);
+    
+    bool opengl = configReader.getBoolValue(Keys::VIDEO_SECTION, Keys::VIDEO_OPENGL, true);
+    bool vsync = configReader.getBoolValue(Keys::VIDEO_SECTION, Keys::VIDEO_VSYNC, true);
+
+    // if (opengl) {
+    //   platform->setRendererAPI(std::make_unique<Project::Platform::OpenGLRenderer>());
+    // } else {
+    //   platform->setRendererAPI(std::make_unique<Project::Platform::VulkanRenderer>());
+    // }
+
+    if (!platform->init(title, screenWidth, screenHeight, isFullscreen, vsync, opengl)) {
+      logsManager.logError("Failed to initialize SDL platform.");
+      throw EngineException("SDL initialization failed", Project::Utilities::ErrorCategory::SDL);
+    }
+
+    if (!(IMG_Init(IMG_INIT_PNG) & IMG_INIT_PNG)) {
+      logsManager.logError("Failed to initialize SDL_image for PNG: " + std::string(IMG_GetError()));
+      throw EngineException("SDL_image initialization failed", Project::Utilities::ErrorCategory::SDL);
+    }
+
+    SDL_ShowCursor(SDL_DISABLE);
+    std::string fontRelPath = configReader.getValue(Keys::FONT_SECTION, Keys::FONT_DEFAULT_PATH, Constants::DEFAULT_FONT_PATH);
+    if (!Project::Helpers::checkNotNull(logsManager, resourcesHandler.get(), "ResourcesHandler is null.")) {
+      throw EngineException("ResourcesHandler is null", Project::Utilities::ErrorCategory::RESOURCE);
+    }
+    std::string fontPath = resourcesHandler->getResourcePath(fontRelPath);
+
+    if (!Project::Helpers::checkNotNull(logsManager, screenHandler.get(), "ScreenHandler is null.")) {
+      throw EngineException("ScreenHandler is null", Project::Utilities::ErrorCategory::SDL);
+    }
+
+    if (!Project::Helpers::checkNotNull(logsManager, fontHandler.get(), "FontHandler is null.")) {
+      throw EngineException("FontHandler is null", Project::Utilities::ErrorCategory::RESOURCE);
+    }
+
+    if (logsManager.checkAndLogError(!fontHandler->loadFont(Constants::DEFAULT_FONT, fontPath.c_str(), Constants::DEFAULT_FONT_SIZE), "Failed to load required font 'system'!")) {
+      logsManager.flushLogs();
+      throw EngineException("Font load failed", Project::Utilities::ErrorCategory::RESOURCE);
+    }
+
+    if (logsManager.checkAndLogError(!screenHandler->init(), "Screen Handler initialization failed!")) {
+      isRunning = false;
+      logsManager.flushLogs();
+      throw EngineException("Screen handler initialization failed", Project::Utilities::ErrorCategory::SDL);
+    }
+
+    if (Project::Helpers::checkNotNull(logsManager, componentsFactory.get(), "ComponentsFactory is null.")) {
+      componentsFactory->setRenderer(screenHandler->getRenderer());
+    } else {
+      throw EngineException("ComponentsFactory is null", Project::Utilities::ErrorCategory::RESOURCE);
+    }
+
+    if (Project::Helpers::checkNotNull(logsManager, keyHandler.get(), "KeyHandler is null.")) {
+      keyHandler->setKeyBinding(Project::Handlers::KeyAction::HELP_TOGGLE, Constants::KEY_FUNC_HELP);
+    } else {
+      throw EngineException("KeyHandler is null", Project::Utilities::ErrorCategory::INPUT);
+    }
+
+    auto& threadPool = Project::Utilities::ThreadPool::getInstance();
+    threadPool.setLogger(&logsManager);
+    logsManager.logMessage("Game Engine has been initialized successfully.");
+    logsManager.flushLogs();
+    isRunning = true;
   }
 
   void GameEngine::run() {
     double accumulator = 0.0;
     const double fixedDelta = Constants::DEFAULT_WHOLE / Constants::TARGET_FPS;
-    try {
-      while (isRunning) {
-        Project::Utilities::Profiler::getInstance().beginFrame();
-        Uint64 frameStartTime = SDL_GetPerformanceCounter();
+    framesCounter.update(); // Exclude initialization time from the first simulation step.
+    while (isRunning) {
+      Project::Utilities::Profiler::getInstance().beginFrame();
+      Uint64 frameStartTime = SDL_GetPerformanceCounter();
 
-        framesCounter.update();
-        Project::Utilities::Profiler::getInstance().addTime(
-          Constants::CPU_FRAME,
-          framesCounter.getDeltaTime() * Project::Libraries::Constants::MILLISECONDS_PER_SECOND
-        );
-        accumulator += framesCounter.getDeltaTime();
+      framesCounter.update();
+      Project::Utilities::Profiler::getInstance().addTime(
+        Constants::CPU_FRAME,
+        framesCounter.getDeltaTime() * Project::Libraries::Constants::MILLISECONDS_PER_SECOND
+      );
+      // Bound catch-up work after a debugger pause or stalled frame.
+      const double elapsed = framesCounter.getDeltaTime();
+      accumulator += std::isfinite(elapsed) ? std::clamp(elapsed, 0.0, 0.25) : 0.0;
 
-        handleEvents();
-        if (!isRunning) {
-          break;
-        }
-    
-        while (accumulator >= fixedDelta) {
-          update(static_cast<float>(fixedDelta));
-          accumulator -= fixedDelta;
-        }
-
-        render();
-        handleFrameRate(frameStartTime);
+      Project::Utilities::CrashReporter::setPhase("events");
+      handleEvents();
+      if (!isRunning) {
+        break;
       }
-    } catch (const std::exception& e) {
-      logsManager.logError(std::string("Runtime exception: ") + e.what());
-      logsManager.flushLogs();
-      clean();
+    
+      Project::Utilities::CrashReporter::setPhase("resource upload");
+      resourcesHandler->processPendingLoads();
+      Project::Utilities::CrashReporter::setPhase("update");
+      unsigned steps = 0;
+      while (accumulator >= fixedDelta && steps++ < 8) {
+        update(static_cast<float>(fixedDelta));
+        accumulator -= fixedDelta;
+      }
+
+      if (accumulator >= fixedDelta) accumulator = std::fmod(accumulator, fixedDelta);
+      Project::Utilities::CrashReporter::setPhase("render");
+      platform->clear();
+      render();
+      handleFrameRate(frameStartTime);
     }
   }
 
@@ -201,7 +194,8 @@ namespace Project::Core {
 
       if (event.type == SDL_QUIT) {
         logsManager.logMessage("Quit event received");
-        clean();
+        isRunning = false;
+        return;
       }
     }
 
@@ -211,7 +205,7 @@ namespace Project::Core {
 
     if (platform->isExitRequested()) {
       logsManager.logMessage("Exit flag detected");
-      clean();
+      isRunning = false;
       platform->clearExitRequest();
     }
   }
@@ -231,7 +225,6 @@ namespace Project::Core {
       return;
     }
 
-    platform->clear();
   }
 
   void GameEngine::render() {
@@ -269,8 +262,8 @@ namespace Project::Core {
     entityLoadFactor = entityLoadFactor * 0.9 + targetFactor * 0.1;
 
     double currentMaxFPS = maxFPS / entityLoadFactor;
-    if (currentMaxFPS < Constants::TARGET_FPS) {
-      currentMaxFPS = Constants::TARGET_FPS;
+    if (currentMaxFPS < std::min(maxFPS, static_cast<double>(Constants::TARGET_FPS))) {
+      currentMaxFPS = std::min(maxFPS, static_cast<double>(Constants::TARGET_FPS));
     }
 
     const double targetFrameDuration = Constants::DEFAULT_WHOLE / currentMaxFPS;
@@ -290,22 +283,34 @@ namespace Project::Core {
     }
   }
 
-  void GameEngine::clean() {
-    logsManager.logMessage("Cleaning up game engine...");
-
-    for (const auto& item : cleanupHandlers) {
-      if (Project::Helpers::checkNotNull(logsManager, item.first, item.second)) {
-        item.first->cleanup();
-      }
-    }
-    
-    IMG_Quit();
+  void GameEngine::clean() noexcept {
+    if (cleaned) return;
+    cleaned = true;
     isRunning = false;
-
-    if (sceneCache) {
-      sceneCache->logDiagnostics();
-    }
-    logsManager.logMessage("Game engine cleanup complete.");
-    logsManager.flushLogs();
+    using Project::Utilities::CrashReporter;
+    CrashReporter::setPhase("shutdown");
+    const auto attempt = [](auto&& action) noexcept {
+      try { action(); }
+      catch (...) { CrashReporter::reportException(std::current_exception()); }
+    };
+    attempt([&] { ThreadPool::getInstance().wait(); });
+    // Destroy dependants while their services and the SDL renderer are alive.
+    attempt([&] { if (gameStateManager) gameStateManager->cleanup(); });
+    gameStateManager.reset();
+    screenHandler.reset();
+    keyHandler.reset();
+    mouseHandler.reset();
+    componentsFactory.reset();
+    cursorHandler.reset();
+    fontHandler.reset();
+    resourcesHandler.reset(); // Joins loaders/watchers and releases atlas textures.
+    IMG_Quit();
+    attempt([&] { if (sceneCache) sceneCache->logDiagnostics(); });
+    sceneCache.reset();
+    platform.reset(); // SDL must be last.
+    attempt([&] {
+      logsManager.logMessage("Game engine cleanup complete.");
+      logsManager.flushLogs();
+    });
   }
 }

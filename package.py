@@ -1,4 +1,5 @@
 import os
+import sys
 
 from dependency.downloader import HTTPDownloader
 from dependency.extractor import TarGzExtractor
@@ -8,7 +9,7 @@ from package_check import check_installed
 
 def main():
   root_dir = os.path.abspath(os.path.dirname(__file__))
-  lib_dir = "lib"
+  lib_dir = os.path.join(root_dir, "lib")
   ensure_folder_exists(lib_dir)
 
   packages_file = os.path.join(root_dir, "packages.json")
@@ -18,6 +19,7 @@ def main():
   extractor = TarGzExtractor()
   manager = DependencyManager(downloader, extractor)
   build_env = os.environ.copy()
+  failed = False
 
   for package_name, package_info in packages.items():
     print(f"Processing package: {package_name}...")
@@ -69,6 +71,7 @@ def main():
 
     except Exception as e:
       print(f"Error processing {package_name}: {e}")
+      failed = True
       continue
 
   results = check_installed(packages)
@@ -76,6 +79,7 @@ def main():
     status = "OK" if ok else "MISSING"
     print(f"[{status}] {name}")
 
+  return 1 if failed or not all(results.values()) else 0
+
 if __name__ == "__main__":
-  main()
-  
+  sys.exit(main())

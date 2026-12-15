@@ -24,12 +24,13 @@ class DependencyManager:
     except Exception as e:
       remove_dir(output_dir)
       print(f"Failed to process dependency {url}: {e}")
-      raise e
+      raise
 
   def _verify_installation(self, output_dir: str):
     if not os.path.isdir(output_dir):
       raise RuntimeError(f"Installation directory missing: {output_dir}")
     
-    has_files = any(os.scandir(output_dir))
+    with os.scandir(output_dir) as entries:
+      has_files = next(entries, None) is not None
     if not has_files:
       raise RuntimeError(f"Installation failed, {output_dir} is empty")

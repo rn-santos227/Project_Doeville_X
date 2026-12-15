@@ -797,6 +797,69 @@ namespace Project::Bindings::LuaBindings {
   }
 
   int lua_destroySelf(lua_State* L) {
+    EntitiesManager* manager = static_cast<EntitiesManager*>(lua_touserdata(L, lua_upvalueindex(Constants::INDEX_ONE)));
+    if (!manager) {
+      return 0;
+    }
 
+    lua_getglobal(L, Keys::ID);
+    std::string name = lua_isstring(L, -Constants::INDEX_ONE) ? lua_tostring(L, -Constants::INDEX_ONE) : Constants::EMPTY_STRING;
+    lua_pop(L, 1);
+    if (name.empty()) {
+      return 0;
+    }
+
+    if (manager->hasEntity(name)) {
+      manager->removeEntity(name);
+      return 0;
+    }
+
+    if (manager->getGameState()) {
+      auto entity = manager->getGameState()->findEntity(name);
+      if (entity && entity->getEntitiesManager()) {
+        entity->getEntitiesManager()->removeEntity(name);
+      }
+    }
+
+    return 0;
+  }
+
+  int lua_factoryChangeState(lua_State* L) {
+    auto* manager = static_cast<GameStateManager*>(lua_touserdata(L, lua_upvalueindex(Constants::INDEX_ONE)));
+    if (!manager) {
+      return luaL_error(L, "Invalid GameStateManager reference in lua_changeState.");
+    }
+
+    const char* name = luaL_checkstring(L, Constants::INDEX_ONE);
+    manager->changeState(name);
+    return 0;
+  }
+
+  int lua_spawn(lua_State* L) {
+    auto* comp = static_cast<Project::Components::SpawnerComponent*>(lua_touserdata(L, lua_upvalueindex(Constants::INDEX_ONE)));
+    if (!comp) {
+      return 0;
+    }
+
+    float offX = 0.0f;
+    float offY = 0.0f;
+    float velX = 0.0f;
+    float velY = 0.0f;
+
+    if (lua_gettop(L) >= Constants::INDEX_ONE && lua_isnumber(L, Constants::INDEX_ONE)) {
+      offX = static_cast<float>(lua_tonumber(L, Constants::INDEX_ONE));
+    }
+    if (lua_gettop(L) >= Constants::INDEX_TWO && lua_isnumber(L, Constants::INDEX_TWO)) {
+      offY = static_cast<float>(lua_tonumber(L, Constants::INDEX_TWO));
+    }
+    if (lua_gettop(L) >= Constants::INDEX_THREE && lua_isnumber(L, Constants::INDEX_THREE)) {
+      velX = static_cast<float>(lua_tonumber(L, Constants::INDEX_THREE));
+    }
+    if (lua_gettop(L) >= Constants::INDEX_FOUR && lua_isnumber(L, Constants::INDEX_FOUR)) {
+      velY = static_cast<float>(lua_tonumber(L, Constants::INDEX_FOUR));
+    }
+
+    comp->spawn(offX, offY, velX, velY);
+    return 0;
   }
 }

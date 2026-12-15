@@ -20,6 +20,7 @@
 #include "components/motion_component/MotionComponent.h"
 #include "components/physics_component/PhysicsComponent.h"
 #include "components/text_component/TextComponent.h"
+#include "components/vision_component/VisionComponent.h"
 #include "handlers/camera/CameraHandler.h"
 #include "libraries/categories/ComponentCategories.h"
 #include "libraries/constants/Constants.h"
@@ -47,7 +48,7 @@ namespace Project::Entities {
     updateToRemove.reserve(Constants::MAX_MEMORY_SPACE);
 
     scheduler.addSystem(Components::BEHAVIOR, &behaviorSystem);
-    scheduler.addSystem(Components::MOTION, &motionSystem);
+    scheduler.addSystem(Components::MOTION, &motionSystem, {Components::BEHAVIOR});
     scheduler.addSystem(Components::PHYSICS, &physicsSystem, {Components::MOTION});
     scheduler.addSystem(Components::RENDER, &renderSystem, {Components::PHYSICS});
   }
@@ -387,6 +388,15 @@ namespace Project::Entities {
     }
 
     scheduler.update(deltaTime);
+    // Cast vision after every body has its final position and facing this frame.
+    for (auto* component : getComponentArray(Project::Components::ComponentType::VISION)) {
+      auto* vision = static_cast<Project::Components::VisionComponent*>(component);
+      auto* owner = vision->getOwner();
+      if (vision->isActive() && owner &&
+          (owner->isActive() || owner->hasAttribute(EntityAttribute::PERMANENT))) {
+        vision->update(deltaTime);
+      }
+    }
   }
 
   void EntitiesManager::render() {
@@ -430,7 +440,7 @@ namespace Project::Entities {
     renderSystem.clear();
     scheduler.clear();
     scheduler.addSystem(Components::BEHAVIOR, &behaviorSystem);
-    scheduler.addSystem(Components::MOTION, &motionSystem);
+    scheduler.addSystem(Components::MOTION, &motionSystem, {Components::BEHAVIOR});
     scheduler.addSystem(Components::PHYSICS, &physicsSystem, {Components::MOTION});
     scheduler.addSystem(Components::RENDER, &renderSystem, {Components::PHYSICS});
     componentArrays.clear();

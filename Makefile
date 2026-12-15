@@ -33,15 +33,15 @@ CPPFLAGS += -Isrc \
   -Ilib/SDL2_ttf_build/include/SDL2 \
   -Ilib/Lua_build/include
 
-MODE_FLAGS_release := -O3
+MODE_FLAGS_release := -O3 -g
 MODE_FLAGS_debug := -g -O0
-MODE_FLAGS_asan := -g -O1 -fsanitize=address -fno-omit-frame-pointer
+MODE_FLAGS_asan := -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
 MODE_FLAGS_tsan := -g -O1 -fsanitize=thread -fno-omit-frame-pointer
 MODE_FLAGS_pgo-generate := -O3 -fprofile-generate="$(PROFILE_DIR)" -fprofile-prefix-path="$(PROFILE_PREFIX)"
 MODE_FLAGS_pgo-use := -O3 -fprofile-use="$(PROFILE_DIR)" -fprofile-prefix-path="$(PROFILE_PREFIX)"
 CXXFLAGS += -std=c++17 $(MODE_FLAGS_$(MODE))
 
-MODE_LDFLAGS_asan := -fsanitize=address
+MODE_LDFLAGS_asan := -fsanitize=address,undefined
 MODE_LDFLAGS_tsan := -fsanitize=thread
 MODE_LDFLAGS_pgo-generate := -fprofile-generate="$(PROFILE_DIR)"
 MODE_LDFLAGS_pgo-use := -fprofile-use="$(PROFILE_DIR)"
@@ -53,7 +53,7 @@ LDFLAGS += -Llib/SDL2_build/lib \
 LDLIBS += -lSDL2 -lSDL2_image -lSDL2_ttf -llua -lz
 
 ifeq ($(OS),Windows_NT)
-LDLIBS += -lpsapi
+LDLIBS += -lpsapi -ldbghelp
 MODE_LDFLAGS_debug := -mconsole
 else
 PLATFORM := $(shell $(PYTHON) -c "import sys; print(sys.platform)")
@@ -77,6 +77,8 @@ SUFFIX_tsan := _tsan
 SUFFIX_pgo-generate := _pgo_gen
 SUFFIX_pgo-use := _pgo_use
 TARGET := $(BIN_DIR)/project_doeville_x$(SUFFIX_$(MODE))$(EXEEXT)
+RUNTIME_TEST_OBJECT := $(OBJECT_DIR)/tests/runtime_tests.o
+RUNTIME_TEST_TARGET := $(BIN_DIR)/runtime_tests$(SUFFIX_$(MODE))$(EXEEXT)
 PHYSICS_TEST_OBJECT := $(OBJECT_DIR)/tests/physics_tests.o
 PHYSICS_TEST_TARGET := $(BIN_DIR)/physics_tests$(SUFFIX_$(MODE))$(EXEEXT)
 ENGINE_OBJECTS := $(filter-out $(OBJECT_DIR)/main.o,$(OBJECTS))
@@ -121,3 +123,16 @@ clean:
 -include $(PHYSICS_TEST_OBJECT:.o=.d)
 
 .PHONY: all $(MODES) copy_runtime copy_config deps test test-physics clean
+
+$(RUNTIME_TEST_OBJECT): tests/runtime_tests.cpp | deps
+	@$(PYTHON) -B tools/build_support.py mkdir "$(@D)"
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -c "$<" -o "$@"
+
+$(RUNTIME_TEST_TARGET): $(ENGINE_OBJECTS) $(RUNTIME_TEST_OBJECT) | copy_runtime
+	$(CXX) $(ENGINE_OBJECTS) $(RUNTIME_TEST_OBJECT) -o "$@" $(LDFLAGS) $(LDLIBS)
+
+test-runtime: $(TARGET) $(RUNTIME_TEST_TARGET)
+	$(PYTHON) -B tools/run_runtime_tests.py "$(RUNTIME_TEST_TARGET)" "$(TARGET)"
+
+-include $(RUNTIME_TEST_OBJECT:.o=.d)
+.PHONY: test-runtime

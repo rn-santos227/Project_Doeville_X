@@ -3,8 +3,6 @@ import hashlib
 import shutil
 import subprocess
 
-CERT_BUNDLE = os.path.join(os.path.dirname(__file__), "cacert.pem")
-
 class HTTPDownloader:
   def download(self, url: str, destination: str, expected_sha256: str = None):
     print(f"Downloading {url} to {destination}...")
@@ -45,11 +43,11 @@ class HTTPDownloader:
       print(f"Error downloading {url}: {e}")
       if os.path.exists(destination):
         os.remove(destination)
-      raise e
+      raise
 
   def _compute_sha256(self, path: str) -> str:
     hash_obj = hashlib.sha256()
     with open(path, "rb") as f:
       for chunk in iter(lambda: f.read(8192), b""):
         hash_obj.update(chunk)
-    return hash_obj.hexdigest()    
+    return hash_obj.hexdigest()

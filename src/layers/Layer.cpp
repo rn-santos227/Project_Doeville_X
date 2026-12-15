@@ -45,9 +45,13 @@ namespace Project::Layers {
         SDL_GetRendererOutputSize(renderer, &w, &h);
         SDL_Texture* mask = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, w, h);
         if (mask) {
-          SDL_SetTextureBlendMode(mask, SDL_BLENDMODE_BLEND);
+          SDL_Texture* previousTarget = SDL_GetRenderTarget(renderer);
+          SDL_BlendMode previousBlend;
+          SDL_GetRenderDrawBlendMode(renderer, &previousBlend);
+          SDL_SetTextureBlendMode(mask, SDL_BLENDMODE_MOD);
           SDL_SetRenderTarget(renderer, mask);
-          SDL_SetRenderDrawColor(renderer, Constants::COLOR_BLACK.r, Constants::COLOR_BLACK.g, Constants::COLOR_BLACK.b, static_cast<Uint8>(darkness * Constants::FLOAT_255));
+          const Uint8 ambient = static_cast<Uint8>((1.0f - darkness) * Constants::FLOAT_255);
+          SDL_SetRenderDrawColor(renderer, ambient, ambient, ambient, Constants::FULL_ALPHA);
           SDL_RenderClear(renderer);
 
           auto& comps = entitiesManager->getComponentArray(Project::Components::ComponentType::VISION);
@@ -56,7 +60,8 @@ namespace Project::Layers {
             if (vision) vision->renderMask(renderer);
           }
 
-          SDL_SetRenderTarget(renderer, nullptr);
+          SDL_SetRenderTarget(renderer, previousTarget);
+          SDL_SetRenderDrawBlendMode(renderer, previousBlend);
           SDL_RenderCopy(renderer, mask, nullptr, nullptr);
           SDL_DestroyTexture(mask);
         }

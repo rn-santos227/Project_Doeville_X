@@ -29,7 +29,7 @@ namespace Project::Components {
   }
 
   void MotionComponent::update(float deltaTime) {
-    if (!owner) return;
+    if (!owner || !isActive() || !std::isfinite(deltaTime) || deltaTime <= 0.0f) return;
 
     auto* physics = dynamic_cast<PhysicsComponent*>(owner->getComponent(Components::PHYSICS_COMPONENT));
     if (physics && rotationEnabled) physics->setRotationEnabled(true);
@@ -98,11 +98,17 @@ namespace Project::Components {
     }
 
     if (physics) {
+      // Script and vehicle turns apply for one update; release stops turning.
+      if (controlsAngularVelocity && !turnRequested) {
+        physics->setAngularVelocity(0.0f);
+        controlsAngularVelocity = false;
+      }
       physics->setVelocity(localVelX, localVelY);
     } else {
       velocityX = localVelX;
       velocityY = localVelY;
     }
+    turnRequested = false;
   }
 
   void MotionComponent::build(Project::Utilities::LuaStateWrapper& luaStateWrapper, const std::string& tableName) {
@@ -132,6 +138,8 @@ namespace Project::Components {
 
   void MotionComponent::reset() {
     data = MotionData{};
+    turnRequested = false;
+    controlsAngularVelocity = false;
     if (owner) {
       posX = owner->getX();
       posY = owner->getY();

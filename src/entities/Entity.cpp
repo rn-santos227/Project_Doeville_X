@@ -85,6 +85,7 @@ namespace Project::Entities {
           if (dynamic_cast<Components::MotionComponent*>(component.get()) ||
               dynamic_cast<Components::PhysicsComponent*>(component.get()) ||
               dynamic_cast<Components::GraphicsComponent*>(component.get()) ||
+              dynamic_cast<Components::VisionComponent*>(component.get()) ||
               dynamic_cast<Components::BehaviorComponent*>(component.get())) {
             continue;
           }
@@ -174,6 +175,7 @@ namespace Project::Entities {
     }
 
     if (auto* gfxComp = dynamic_cast<Components::GraphicsComponent*>(component.get())) {
+      gfxComp->setEntityReference(this);
       gfx = gfxComp;
     }
     

@@ -259,3 +259,14 @@ When launched from `bin/`, the engine writes logs to:
 - `bin/resources/logs/lua_logs.txt` for Lua messages.
 
 Read these files when startup fails or a Lua script reports an error.
+
+## Crash reports
+
+Startup and runtime failures return a nonzero exit status. Diagnostic reports are
+written to `resources/logs/crashes/` relative to the working directory (normally
+`bin/resources/logs/crashes/`). Windows native faults also attempt a same-name
+`.dmp` file. Keep the matching executable and symbols with a report.
+
+Use `--no-error-dialog` to suppress the final dialog in an unattended run.
+Reports remain local. See [Engine reliability](ENGINE_RELIABILITY.md) for capture
+limits, resource ownership contracts, and `make test-runtime`.

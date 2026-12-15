@@ -4,9 +4,11 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <string>
 
 #include "components/PositionableComponent.h"
+#include "components/bounding_box_component/BoundingBoxComponent.h"
 #include "components/bounding_box_component/SurfaceType.h"
 #include "components/graphics_component/GraphicsComponent.h"
 #include "entities/Entity.h"
@@ -31,136 +33,81 @@ namespace Project::Components {
   PhysicsComponent::PhysicsComponent(Project::Utilities::LogsManager& logsManager)
     : BaseComponent(logsManager) {}
 
-  void PhysicsComponent::resolveCollisionWith(PhysicsComponent* other, float restitution) {
-    if (!other || !owner) return;
+  float PhysicsComponent::inverseMass() const {
+    return !isStatic && !isKinematic && std::isfinite(mass) && mass > 0.0f ? 1.0f / mass : 0.0f;
+  }
 
-    auto* otherOwner = other->getOwner();
-    if (!otherOwner) return;
-
-    float nx = otherOwner->getX() - owner->getX();
-    float ny = otherOwner->getY() - owner->getY();
-    float dist = MathUtils::magnitude(nx, ny);
-    if (dist == 0.0f) {
-      if (std::abs(velocityX) > std::abs(velocityY)) {
-        nx = (velocityX > 0.0f) ? Constants::DEFAULT_WHOLE : -Constants::DEFAULT_WHOLE;
-        ny = 0.0f;
-      } else {
-        ny = (velocityY > 0.0f) ? Constants::DEFAULT_WHOLE : -Constants::DEFAULT_WHOLE;
-        nx = 0.0f;
+  void PhysicsComponent::resolveCollisionWith(PhysicsComponent* other, float bounce, SDL_FPoint normal, float contactFriction) {
+    if (!other || !owner || !other->getOwner()) return;
+    if (normal.x == 0.0f && normal.y == 0.0f) {
+      normal = {other->getOwner()->getX() - owner->getX(), other->getOwner()->getY() - owner->getY()};
+      if (normal.x == 0.0f && normal.y == 0.0f) {
+        normal = {velocityX - other->velocityX, velocityY - other->velocityY};
       }
-      dist = Constants::DEFAULT_WHOLE;
     }
-
-    SDL_FPoint norm = MathUtils::normalize(nx, ny);
-    nx = norm.x;
-    ny = norm.y;
-
-    float relVelX = other->velocityX - velocityX;
-    float relVelY = other->velocityY - velocityY;
-    float velAlongNormal = MathUtils::dot(relVelX, relVelY, nx, ny);
-    if (velAlongNormal > 0.0f) return;
-
-    float invMass1 = (mass > 0.0f) ? Constants::DEFAULT_WHOLE / mass : 0.0f;
-    float invMass2 = (other->mass > 0.0f) ? Constants::DEFAULT_WHOLE / other->mass : 0.0f;
-
-    float j = -(Constants::DEFAULT_WHOLE + restitution) * velAlongNormal;
-    j /= (invMass1 + invMass2);
-
-    float impulseX = j * nx;
-    float impulseY = j * ny;
-
-    velocityX -= impulseX * invMass1;
-    velocityY -= impulseY * invMass1;
-    other->velocityX += impulseX * invMass2;
-    other->velocityY += impulseY * invMass2;
-
-    if (rotationEnabled || other->rotationEnabled) {
-      float torque = MathUtils::cross(impulseX, impulseY, nx, ny);
-      if (rotationEnabled) angularVelocity -= torque * invMass1;
-      if (other->rotationEnabled) other->angularVelocity += torque * invMass2;
-    }
-
-    Project::Utilities::Velocity vel1{velocityX, velocityY};
-    Project::Utilities::Velocity vel2{other->velocityX, other->velocityY};
-    PhysicsUtils::clampVelocity(vel1, Constants::TERMINAL_VELOCITY);
-    PhysicsUtils::clampVelocity(vel2, Constants::TERMINAL_VELOCITY);
-
-    velocityX = vel1.x;
-    velocityY = vel1.y;
-    other->velocityX = vel2.x;
-    other->velocityY = vel2.y;
+    if (contactFriction < 0.0f) contactFriction = std::sqrt(std::max(0.0f, friction) * std::max(0.0f, other->friction));
+    Project::Utilities::Velocity first = isStatic ? Project::Utilities::Velocity{} : data.velocity;
+    Project::Utilities::Velocity second = other->isStatic ? Project::Utilities::Velocity{} : other->data.velocity;
+    PhysicsUtils::resolveImpulse(first, second, normal, inverseMass(), other->inverseMass(), bounce, contactFriction);
+    if (!isStatic) data.velocity = first;
+    if (!other->isStatic) other->data.velocity = second;
   }
 
   void PhysicsComponent::update(float deltaTime) {
-    auto stepUpdate = [&](float step) {
-      if (isStatic) {
-        forceX = forceY = 0.0f;
-        accelerationX = accelerationY = 0.0f;
-        return;
-      }
-      lastCollidedWithStatic = false;
-
-      if (!isKinematic && gravityEnabled) {
-        const float weight = mass * Constants::GRAVITY * gravityScale;
-        forceX += Constants::DEFAULT_GRAVITY_DIRECTION.x * weight;
-        forceY += Constants::DEFAULT_GRAVITY_DIRECTION.y * weight;
-      }
-
-      PhysicsUtils::applyForces(
-        data.velocity, data.acceleration,
-        data.force, mass, step
-      );
-
-      PhysicsUtils::applyResistance(
-        data.velocity,
-        friction, density,
-        isKinematic, step
-      );
-
-      Project::Utilities::Velocity temp{velocityX, velocityY};
-      PhysicsUtils::clampVelocity(temp, Constants::TERMINAL_VELOCITY);
-      velocityX = temp.x;
-      velocityY = temp.y;
-
-      if (!owner) return;
-      const float oldX = owner->getX();
-      const float oldY = owner->getY();
-      const float newX = oldX + velocityX * step;
-      const float newY = oldY + velocityY * step;
-
-      bool collisionOccurred = performContinuousCollisionDetection(newX, newY, oldX, oldY, step);
-      if (rotationEnabled) {
-        updateRotationState(step, collisionOccurred);
-      }
-
-      if (lastCollidedWithStatic && damping > 0.0f) {
-        const float factor = std::max(0.0f, Constants::DEFAULT_WHOLE - damping * step);
-        velocityX *= factor;
-        velocityY *= factor;
-        if (std::abs(velocityX) < Constants::DEFAULT_COLLISION_THRESHOLD) velocityX = 0.0f;
-        if (std::abs(velocityY) < Constants::DEFAULT_COLLISION_THRESHOLD) velocityY = 0.0f;
-      }
-
-      forceX = forceY = 0.0f;
-      accelerationX = accelerationY = 0.0f;
-    };
-
-    if (data.tickRate > 0.0f) {
-      data.tickAccumulator += deltaTime;
-      while (data.tickAccumulator >= data.tickRate) {
-        float step = data.tickRate;
-        data.tickAccumulator -= data.tickRate;
-        stepUpdate(step);
-      }
-      if (data.tickAccumulator > 0.0f) {
-        float step = data.tickAccumulator;
-        stepUpdate(step);
-        data.tickAccumulator = 0.0f;
-      }
+    if (!isActive() || !std::isfinite(deltaTime) || deltaTime <= 0.0f) return;
+    triggeredColliders.clear();
+    if (isStatic) {
+      data.force.set(0.0f, 0.0f);
+      data.acceleration.set(0.0f, 0.0f);
+      angularAcceleration = 0.0f;
       return;
     }
 
-    stepUpdate(deltaTime);
+    const auto pendingForce = data.force;
+    const auto pendingAcceleration = data.acceleration;
+    const float pendingAngularAcceleration = angularAcceleration;
+    const float maxStep = data.tickRate > 0.0f
+      ? std::min(data.tickRate, Constants::MAX_PHYSICS_STEP)
+      : Constants::MAX_PHYSICS_STEP;
+    const int steps = static_cast<int>(std::min(static_cast<float>(Constants::MAX_COLLISION_SUBSTEPS),
+      std::ceil(deltaTime / maxStep)));
+    const float step = deltaTime / static_cast<float>(std::max(1, steps));
+
+    for (int i = 0; i < steps; ++i) {
+      if (owner && owner->getEntitiesManager() && !owner->getEntitiesManager()->hasEntity(owner->getEntityID())) break;
+      lastCollidedWithStatic = false;
+      if (!isKinematic) {
+        data.force = pendingForce;
+        data.acceleration = pendingAcceleration;
+        if (gravityEnabled) {
+          data.acceleration.x += Constants::DEFAULT_GRAVITY_DIRECTION.x * Constants::GRAVITY * gravityScale;
+          data.acceleration.y += Constants::DEFAULT_GRAVITY_DIRECTION.y * Constants::GRAVITY * gravityScale;
+        }
+        PhysicsUtils::applyForces(data.velocity, data.acceleration, data.force, mass, step);
+        PhysicsUtils::applyResistance(data.velocity, friction, density, false, step);
+      }
+      PhysicsUtils::clampVelocity(data.velocity, Constants::TERMINAL_VELOCITY);
+
+      if (owner) {
+        const float oldX = owner->getX();
+        const float oldY = owner->getY();
+        performContinuousCollisionDetection(oldX + velocityX * step, oldY + velocityY * step, oldX, oldY, step);
+        if (owner->getEntitiesManager() && !owner->getEntitiesManager()->hasEntity(owner->getEntityID())) break;
+        if (rotationEnabled) {
+          angularAcceleration = pendingAngularAcceleration;
+          updateRotationState(step);
+        }
+      }
+
+      if (lastCollidedWithStatic && damping > 0.0f) {
+        const float factor = std::exp(-damping * step);
+        velocityX *= factor;
+        velocityY *= factor;
+      }
+    }
+    data.force.set(0.0f, 0.0f);
+    data.acceleration.set(0.0f, 0.0f);
+    angularAcceleration = 0.0f;
   }
 
   void PhysicsComponent::build(Project::Utilities::LuaStateWrapper& luaStateWrapper, const std::string& tableName) {
@@ -187,6 +134,8 @@ namespace Project::Components {
 
     float gScale = static_cast<float>(luaStateWrapper.getTableNumber(tableName, Keys::GRAVITY_SCALE, Project::Libraries::Constants::DEFAULT_GRAVITY_SCALE));
     setGravityScale(gScale);
+    setGravityEnabled(luaStateWrapper.getTableBoolean(tableName, Keys::GRAVITY, false));
+    setDensity(static_cast<float>(luaStateWrapper.getTableNumber(tableName, Keys::DENSITY, Constants::DEFAULT_DENSITY)));
 
     bool stat = luaStateWrapper.getTableBoolean(tableName, Keys::STATIC, false);
     setStatic(stat);
@@ -261,10 +210,19 @@ namespace Project::Components {
     PhysicsComponent* otherPhysics, Project::Entities::Entity* entity,
     float newX, float newY, float velocityDeltaX, float velocityDeltaY) {
     
-    for (const auto& rect : myRects) {
+    const auto& oriented = myBox->getOrientedBoxes();
+    for (size_t i = 0; i < myRects.size(); ++i) {
       for (const auto& circle : otherCircles) {
-        if (PhysicsUtils::checkCollision(rect, circle)) {
-          const SDL_FPoint offset = PhysicsUtils::getRectCircleSnapOffset(rect, circle, velocityDeltaX, velocityDeltaY);
+        const bool rotated = myBox->isRotationEnabled() && i < oriented.size();
+        if (rotated ? PhysicsUtils::checkCollision(circle, oriented[i]) : PhysicsUtils::checkCollision(myRects[i], circle)) {
+          SDL_FPoint offset;
+          if (rotated) {
+            offset = PhysicsUtils::getCircleOBBSnapOffset(circle, oriented[i], -velocityDeltaX, -velocityDeltaY);
+            offset.x = -offset.x;
+            offset.y = -offset.y;
+          } else {
+            offset = PhysicsUtils::getRectCircleSnapOffset(myRects[i], circle, velocityDeltaX, velocityDeltaY);
+          }
           return handleCollision(myBox, otherBox, otherPhysics, entity, offset, newX, newY);
         }
       }
@@ -296,10 +254,14 @@ namespace Project::Components {
     PhysicsComponent* otherPhysics, Project::Entities::Entity* entity,
     float newX, float newY, float velocityDeltaX, float velocityDeltaY) {
     
+    const auto& oriented = otherBox->getOrientedBoxes();
     for (const auto& circle : myCircles) {
-      for (const auto& rect : otherRects) {
-        if (PhysicsUtils::checkCollision(rect, circle)) {
-          const SDL_FPoint offset = PhysicsUtils::getCircleRectSnapOffset(circle, rect, velocityDeltaX, velocityDeltaY);
+      for (size_t i = 0; i < otherRects.size(); ++i) {
+        const bool rotated = otherBox->isRotationEnabled() && i < oriented.size();
+        if (rotated ? PhysicsUtils::checkCollision(circle, oriented[i]) : PhysicsUtils::checkCollision(otherRects[i], circle)) {
+          const SDL_FPoint offset = rotated
+            ? PhysicsUtils::getCircleOBBSnapOffset(circle, oriented[i], velocityDeltaX, velocityDeltaY)
+            : PhysicsUtils::getCircleRectSnapOffset(circle, otherRects[i], velocityDeltaX, velocityDeltaY);
           return handleCollision(myBox, otherBox, otherPhysics, entity, offset, newX, newY);
         }
       }
@@ -321,282 +283,171 @@ namespace Project::Components {
     BoundingBoxComponent* myBox, BoundingBoxComponent* otherBox,
     PhysicsComponent* otherPhysics, Project::Entities::Entity* entity,
     const SDL_FPoint& offset, float newX, float newY) {
-    const float bounce = (myBox->getRestitution() + otherBox->getRestitution()) * Constants::DEFAULT_HALF;
-    const float fric = (myBox->getFriction() + otherBox->getFriction()) * Constants::DEFAULT_HALF;
+    const float materialA = std::min(restitution, myBox->getRestitution());
+    const float materialB = otherPhysics
+      ? std::min(otherPhysics->getRestitution(), otherBox->getRestitution())
+      : otherBox->getRestitution();
+    const float bounce = std::clamp(std::min(materialA, materialB), 0.0f, 1.0f);
+    const float fric = std::sqrt(std::max(0.0f, myBox->getFriction()) * std::max(0.0f, otherBox->getFriction()));
 
-    const bool triggerOnly = !myBox->isSolid() || !otherBox->isSolid();
-    if (triggerOnly) {
-      if (otherPhysics) {
+    if (!myBox->isSolid() || !otherBox->isSolid()) {
+      if (triggeredColliders.insert(otherBox).second) {
         if (!myBox->isSolid()) {
-          myBox->handleSurfaceInteraction(
-            otherBox->getSurfaceType(),
-            entity, offset, bounce, fric, velocityX, velocityY);
+          myBox->handleSurfaceInteraction(myBox->getSurfaceType(), owner, offset, bounce, fric, velocityX, velocityY);
         }
         if (!otherBox->isSolid()) {
-          auto* otherEntity = otherPhysics->getOwner();
-          if (otherEntity) {
-            SDL_FPoint invOffset{-offset.x, -offset.y};
-            otherBox->handleSurfaceInteraction(
-              myBox->getSurfaceType(), otherEntity,
-              invOffset, bounce, fric,
-              otherPhysics->velocityX, otherPhysics->velocityY);
-          }
-        }
-      } else {
-        if (!myBox->isSolid()) {
-          myBox->handleSurfaceInteraction(
-            otherBox->getSurfaceType(), entity,
-            offset, bounce, fric, velocityX, velocityY);
+          const SDL_FPoint opposite{-offset.x, -offset.y};
+          otherBox->handleSurfaceInteraction(otherBox->getSurfaceType(), entity, opposite, bounce, fric, velocityX, velocityY);
         }
       }
-
-      if (myBox->getSurfaceType() == SurfaceType::DESTROY_ON_HIT) {
-        myBox->handleSurfaceInteraction(
-          SurfaceType::DESTROY_ON_HIT,
-          owner,
-          offset,
-          bounce,
-          fric,
-          velocityX,
-          velocityY
-        );
-      }
-      
-      return true;
-    }
-
-    const bool dynamicCollision = otherPhysics && !otherPhysics->getStatic();
-    const bool primaryHandler = !dynamicCollision || this < otherPhysics;
-
-    if (dynamicCollision && !primaryHandler) {
-      return true;
-    }
-
-    if (otherPhysics && pushForce > 0.0f && primaryHandler && !otherPhysics->getStatic()) {
-      const float pushX = velocityX * pushForce;
-      const float pushY = velocityY * pushForce;
-      otherPhysics->addVelocity(pushX, pushY);
-      velocityX -= pushX;
-      velocityY -= pushY;
-    }
-
-    float snapX = newX + offset.x;
-    float snapY = newY + offset.y;
-
-    if (otherPhysics && !otherPhysics->getStatic()) {
-      const float halfOffsetX = offset.x * Constants::DEFAULT_HALF;
-      const float halfOffsetY = offset.y * Constants::DEFAULT_HALF;
-
-      snapX = newX + halfOffsetX;
-      snapY = newY + halfOffsetY;
-      syncPositionWithComponents(snapX, snapY);
-
-      if (auto* otherOwner = otherPhysics->getOwner()) {
-        const float otherSnapX = otherOwner->getX() - halfOffsetX;
-        const float otherSnapY = otherOwner->getY() - halfOffsetY;
-        otherPhysics->syncPositionWithComponents(otherSnapX, otherSnapY);
-      }
-    } else {
-      syncPositionWithComponents(snapX, snapY);
-    }
-    
-    bool collidedWithStatic = false;
-
-    if (otherPhysics) {
-      if (otherPhysics->getStatic()) {
-        collidedWithStatic = true;
-        const auto surface = otherBox->getSurfaceType();
-        if (!myBox->handleSurfaceInteraction(surface, entity, offset, bounce, fric, velocityX, velocityY)) {
-          syncPositionWithComponents(newX, newY);
-          return false;
-        }
-      } else if (primaryHandler) {
-        resolveCollisionWith(otherPhysics, bounce);
-        applyFriction(fric);
-        otherPhysics->applyFriction(fric);
-
-        if (std::abs(velocityX) < Constants::DEFAULT_COLLISION_THRESHOLD) velocityX = 0.0f;
-        if (std::abs(velocityY) < Constants::DEFAULT_COLLISION_THRESHOLD) velocityY = 0.0f;
-        if (std::abs(otherPhysics->velocityX) < Constants::DEFAULT_COLLISION_THRESHOLD) {
-          otherPhysics->velocityX = 0.0f;
-        }
-        if (std::abs(otherPhysics->velocityY) < Constants::DEFAULT_COLLISION_THRESHOLD) {
-          otherPhysics->velocityY = 0.0f;
-        }
-      }
-    } else {
-      const auto surface = otherBox->getSurfaceType();
-      if (!myBox->handleSurfaceInteraction(surface, entity, offset, bounce, fric, velocityX, velocityY)) {
-        syncPositionWithComponents(newX, newY);
-        return false;
-      }
-    }
-
-    if (collidedWithStatic && damping > 0.0f) {
-      const float factor = Constants::DEFAULT_WHOLE - damping;
-      velocityX *= factor;
-      velocityY *= factor;
-      lastCollidedWithStatic = true;
-    }
-
-    if (myBox->getSurfaceType() == SurfaceType::DESTROY_ON_HIT) {
-      myBox->handleSurfaceInteraction(
-        SurfaceType::DESTROY_ON_HIT,
-        owner,
-        offset,
-        bounce,
-        fric,
-        velocityX,
-        velocityY
-      );
-    }
-
-    return true;
-  }
-
-  bool PhysicsComponent::performCollisionDetection(float newX, float newY, float oldX, float oldY, float deltaTime) {
-    auto* manager = owner->getEntitiesManager();
-    auto* myBox = owner->getBoundingBoxComponent();
-    
-    if (!manager || !myBox || !myBox->isInteractive()) {
+      // A trigger reports contact without interrupting the remaining movement.
       return false;
     }
 
-    bool collisionOccurred = false;
-    const float velocityDeltaX = velocityX * deltaTime;
-    const float velocityDeltaY = velocityY * deltaTime;
+    const auto mySurface = myBox->getSurfaceType();
+    const auto otherSurface = otherBox->getSurfaceType();
+    if (mySurface == SurfaceType::GHOST_PASS || otherSurface == SurfaceType::GHOST_PASS) return false;
 
-    // const auto& myRects = myBox->getBoxes();
-    // const auto& myCircles = myBox->getCircles();
-    // const auto& myOBB = myBox->getOrientedBoxes();
-    // const bool myRotationEnabled = myBox->isRotationEnabled();   
-    std::vector<SDL_FRect> myProxyRects;
-    std::vector<Project::Utilities::Circle> emptyCircles;
-    std::vector<Project::Utilities::OrientedBox> emptyOBB;
-    const auto& myRects = myBox->usesProxy() ? (myProxyRects.push_back(myBox->getProxyAABB()), myProxyRects) : myBox->getBoxes();
-    const auto& myCircles = myBox->usesProxy() ? emptyCircles : myBox->getCircles();
-    const auto& myOBB = myBox->usesProxy() ? emptyOBB : myBox->getOrientedBoxes();
-    const bool myRotationEnabled = myBox->usesProxy() ? false : myBox->isRotationEnabled();
+    const float length = std::hypot(offset.x, offset.y);
+    if (length <= 0.0f) return false;
+    const float firstInverseMass = inverseMass();
+    const float secondInverseMass = otherPhysics ? otherPhysics->inverseMass() : 0.0f;
+    const float inverseMassSum = firstInverseMass + secondInverseMass;
+    if (inverseMassSum <= 0.0f) return false;
+    const float firstShare = firstInverseMass / inverseMassSum;
+    const float secondShare = secondInverseMass / inverseMassSum;
 
-    SDL_FRect myBounds{0.f, 0.f, 0.f, 0.f};
-    if (!computeBounds(myBox, myBounds)) {
-      myBounds = SDL_FRect{newX, newY, 0.f, 0.f};
-    }
-
-    auto& physSystem = manager->getPhysicsSystem();
-    auto& bvh = physSystem.getBVH();
-    // auto& quadtree = physSystem.getQuadTree();
-    auto queryStart = std::chrono::high_resolution_clock::now();
-   
-    auto candidates = bvh.query(myBounds);
-    // auto candidates = quadtree.query(myBounds);
-    auto queryEnd = std::chrono::high_resolution_clock::now();
-    physSystem.recordSpatialQuery(std::chrono::duration<float, std::milli>(queryEnd - queryStart).count());
-
-    std::sort(candidates.begin(), candidates.end(),
-      [](const Project::Utilities::Collider& a, const Project::Utilities::Collider& b) {
-        if (a.physics != b.physics) return a.physics < b.physics;
-        if (a.box != b.box) return a.box < b.box;
-        return a.entity < b.entity;
-      });
-      
-    candidates.erase(std::unique(candidates.begin(), candidates.end(),
-      [](const Project::Utilities::Collider& a, const Project::Utilities::Collider& b) {
-        return a.physics == b.physics && a.box == b.box && a.entity == b.entity;
-      }), candidates.end());
-
-    for (const auto& coll : candidates) {
-      auto* candidate = coll.physics;
-      if (candidate == this) continue;
-      auto* entity = candidate ? candidate->getOwner() : coll.entity;
-      auto* otherBox = coll.box;
-      if (!entity || !otherBox) continue;
-      
-      if (myBox->isIgnoring(entity->getEntityName())) continue;
-      if (otherBox->isIgnoring(owner->getEntityName())) continue;
-
-      if (!otherBox->isInteractive()) continue;
-      if (myBox->getSurfaceType() == SurfaceType::DESTROY_ON_HIT &&
-          otherBox->getSurfaceType() == SurfaceType::DESTROY_ON_HIT) {
-        continue;
+    if (!otherPhysics || otherPhysics->getStatic()) {
+      const auto response = otherSurface == SurfaceType::TRIGGER_EVENT ? SurfaceType::REST : otherSurface;
+      if (!myBox->handleSurfaceInteraction(response, owner, offset, bounce, fric, velocityX, velocityY)) {
+        return false;
       }
-
-      // const auto& otherRects = otherBox->getBoxes();
-      // const auto& otherCircles = otherBox->getCircles();
-      // const auto& otherOBB = otherBox->getOrientedBoxes();
-      // const bool otherRotationEnabled = otherBox->isRotationEnabled();
-      std::vector<SDL_FRect> otherProxyRects;
-      std::vector<Project::Utilities::Circle> otherEmptyCircles;
-      std::vector<Project::Utilities::OrientedBox> otherEmptyOBB;
-      const auto& otherRects = otherBox->usesProxy() ? (otherProxyRects.push_back(otherBox->getProxyAABB()), otherProxyRects) : otherBox->getBoxes();
-      const auto& otherCircles = otherBox->usesProxy() ? otherEmptyCircles : otherBox->getCircles();
-      const auto& otherOBB = otherBox->usesProxy() ? otherEmptyOBB : otherBox->getOrientedBoxes();
-      const bool otherRotationEnabled = otherBox->usesProxy() ? false : otherBox->isRotationEnabled();
-      
-      if (!broadPhaseCollisionCheck(myBox, otherBox)) {
-        continue;
-      }
-
-      auto* otherPhysics = candidate;
-      if (checkBoxBoxCollisions(
-        myRects, otherRects, myOBB, otherOBB, 
-        myRotationEnabled, otherRotationEnabled,
-        myBox, otherBox, otherPhysics, entity,
-        newX, newY, velocityDeltaX, velocityDeltaY)
-      ) {
-        collisionOccurred = true;
-        if (shouldExitEarly()) break;
-      }
-
-      if (checkBoxCircleCollisions(
-        myRects, otherCircles,
-        myBox, otherBox, otherPhysics, entity,
-        newX, newY, velocityDeltaX, velocityDeltaY)
-      ) {
-        collisionOccurred = true;
-        if (shouldExitEarly()) break;
-      }
-
-      if (checkCircleCircleCollisions(
-        myCircles, otherCircles, 
-        myBox, otherBox, otherPhysics, entity,
-        newX, newY, velocityDeltaX, velocityDeltaY)
-      ) {
-        collisionOccurred = true;
-        if (shouldExitEarly()) break;
-      }
-
-      if (checkCircleBoxCollisions(
-        myCircles, otherRects, 
-        myBox, otherBox, otherPhysics, entity,
-        newX, newY, velocityDeltaX, velocityDeltaY)
-      ) {
-        collisionOccurred = true;
-        if (shouldExitEarly()) break;
+      lastCollidedWithStatic = true;
+    } else {
+      const auto rests = [](SurfaceType surface) {
+        return surface == SurfaceType::REST || surface == SurfaceType::SLIDE || surface == SurfaceType::TRIGGER_EVENT;
+      };
+      const bool restingSurface = rests(mySurface) || rests(otherSurface);
+      resolveCollisionWith(otherPhysics, restingSurface ? 0.0f : bounce, {-offset.x / length, -offset.y / length}, fric);
+      if (mySurface == SurfaceType::STICK || otherSurface == SurfaceType::STICK) {
+        if (!isKinematic) velocityX = velocityY = 0.0f;
+        if (!otherPhysics->isKinematicBody()) otherPhysics->setVelocity(0.0f, 0.0f);
       }
     }
 
-    return collisionOccurred;
+    syncPositionWithComponents(newX + offset.x * firstShare, newY + offset.y * firstShare);
+    if (otherPhysics && secondShare > 0.0f) {
+      if (auto* otherOwner = otherPhysics->getOwner()) {
+        otherPhysics->syncPositionWithComponents(otherOwner->getX() - offset.x * secondShare,
+          otherOwner->getY() - offset.y * secondShare);
+      }
+    }
+    if (myBox->getSurfaceType() == SurfaceType::DESTROY_ON_HIT) {
+      myBox->handleSurfaceInteraction(SurfaceType::DESTROY_ON_HIT, owner, offset, bounce, fric, velocityX, velocityY);
+    }
+    if ((mySurface == SurfaceType::TRIGGER_EVENT || otherSurface == SurfaceType::TRIGGER_EVENT)
+        && triggeredColliders.insert(otherBox).second) {
+      if (mySurface == SurfaceType::TRIGGER_EVENT) owner->getLuaStateWrapper().callFunctionIfExists(Keys::LUA_ON_TRIGGER);
+      if (otherSurface == SurfaceType::TRIGGER_EVENT) entity->getLuaStateWrapper().callFunctionIfExists(Keys::LUA_ON_TRIGGER);
+    }
+    return true;
+  }
+
+  bool PhysicsComponent::performCollisionDetection(float /*newX*/, float /*newY*/, float oldX, float oldY, float /*deltaTime*/) {
+    auto* manager = owner->getEntitiesManager();
+    auto* myBox = owner->getBoundingBoxComponent();
+    if (!manager || !myBox || !myBox->isActive() || !myBox->isInteractive()) return false;
+
+    SDL_FRect bounds{};
+    if (!computeBounds(myBox, bounds)) return false;
+    bounds.x -= Constants::COLLISION_SLOP;
+    bounds.y -= Constants::COLLISION_SLOP;
+    bounds.w += 2.0f * Constants::COLLISION_SLOP;
+    bounds.h += 2.0f * Constants::COLLISION_SLOP;
+    auto& system = manager->getPhysicsSystem();
+    const auto queryStart = std::chrono::high_resolution_clock::now();
+    auto candidates = system.getBVH().query(bounds);
+    system.recordSpatialQuery(std::chrono::duration<float, std::milli>(
+      std::chrono::high_resolution_clock::now() - queryStart).count());
+    std::stable_sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) {
+      const std::string first = a.entity ? a.entity->getEntityID() : std::string{};
+      const std::string second = b.entity ? b.entity->getEntityID() : std::string{};
+      if (first != second) return first < second;
+      return std::less<BoundingBoxComponent*>{}(a.box, b.box);
+    });
+    candidates.erase(std::unique(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) {
+      return a.box == b.box && a.physics == b.physics && a.entity == b.entity;
+    }), candidates.end());
+
+    bool collided = false;
+    for (const auto& candidate : candidates) {
+      auto* entity = candidate.entity;
+      auto* otherBox = candidate.box;
+      if (candidate.physics == this || entity == owner || !entity || !entity->isActive() || !otherBox || !otherBox->isActive()) continue;
+      if (entity->getEntitiesManager() && !entity->getEntitiesManager()->hasEntity(entity->getEntityID())) continue;
+      if (candidate.physics && !candidate.physics->isActive()) continue;
+      if (myBox->isIgnoring(entity->getEntityName()) || myBox->isIgnoring(entity->getEntityID())
+          || otherBox->isIgnoring(owner->getEntityName()) || otherBox->isIgnoring(owner->getEntityID())) continue;
+      if (!otherBox->isInteractive() || !broadPhaseCollisionCheck(myBox, otherBox)) continue;
+
+      std::vector<SDL_FRect> myProxyRects, otherProxyRects;
+      const bool myProxyOnly = myBox->usesProxy() && myBox->getBoxes().empty() && myBox->getCircles().empty();
+      const bool otherProxyOnly = otherBox->usesProxy() && otherBox->getBoxes().empty() && otherBox->getCircles().empty();
+      if (myProxyOnly) myProxyRects.push_back(myBox->getProxyAABB());
+      if (otherProxyOnly) otherProxyRects.push_back(otherBox->getProxyAABB());
+      const auto& myRects = myProxyOnly ? myProxyRects : myBox->getBoxes();
+      const auto& myOBB = myBox->getOrientedBoxes();
+      const auto& otherRects = otherProxyOnly ? otherProxyRects : otherBox->getBoxes();
+      const auto& otherOBB = otherBox->getOrientedBoxes();
+      // Rectangles and circles retain their exact geometry. Shapes without a
+      // narrow-phase implementation keep the existing AABB proxy fallback.
+      const float x = owner->getX();
+      const float y = owner->getY();
+      const float dx = x - oldX;
+      const float dy = y - oldY;
+      bool contact = checkBoxBoxCollisions(myRects, otherRects, myOBB, otherOBB,
+        myBox->isRotationEnabled() && !myProxyOnly, otherBox->isRotationEnabled() && !otherProxyOnly, myBox, otherBox,
+        candidate.physics, entity, x, y, dx, dy);
+      if (!contact) contact = checkBoxCircleCollisions(myRects, otherBox->getCircles(),
+        myBox, otherBox, candidate.physics, entity, owner->getX(), owner->getY(), dx, dy);
+      if (!contact) contact = checkCircleCircleCollisions(myBox->getCircles(), otherBox->getCircles(),
+        myBox, otherBox, candidate.physics, entity, owner->getX(), owner->getY(), dx, dy);
+      if (!contact) contact = checkCircleBoxCollisions(myBox->getCircles(), otherRects,
+        myBox, otherBox, candidate.physics, entity, owner->getX(), owner->getY(), dx, dy);
+      collided = collided || contact;
+      if (!manager->hasEntity(owner->getEntityID())) break;
+    }
+    return collided;
   }
 
   bool PhysicsComponent::performContinuousCollisionDetection(float newX, float newY, float oldX, float oldY, float deltaTime) {
-    int steps = static_cast<int>(std::ceil(std::max(std::abs(newX - oldX), std::abs(newY - oldY)) / Constants::DEFAULT_CELL_SIZE));
-    if (steps < Constants::INT_ONE) steps = Constants::INT_ONE;
-    float stepX = (newX - oldX) / static_cast<float>(steps);
-    float stepY = (newY - oldY) / static_cast<float>(steps);
-    float cx = oldX;
-    float cy = oldY;
+    if (!owner || !std::isfinite(deltaTime) || deltaTime <= 0.0f) return false;
+    float minimumExtent = Constants::DEFAULT_CELL_SIZE;
+    auto* box = owner->getBoundingBoxComponent();
+    if (box && box->isActive()) {
+      for (const auto& shape : box->getOrientedBoxes()) {
+        const auto& p = shape.corners;
+        minimumExtent = std::min({minimumExtent, std::hypot(p[1].x - p[0].x, p[1].y - p[0].y),
+          std::hypot(p[3].x - p[0].x, p[3].y - p[0].y)});
+      }
+      for (const auto& shape : box->getCircles()) minimumExtent = std::min(minimumExtent, shape.r * 2.0f);
+    }
+    const float maxDistance = std::max(Constants::COLLISION_SLOP, minimumExtent * 0.5f);
+    const float distance = std::hypot(newX - oldX, newY - oldY);
+    const int steps = std::max(1, static_cast<int>(std::min(static_cast<float>(Constants::MAX_COLLISION_SUBSTEPS),
+      std::ceil(distance / maxDistance))));
+    const float step = deltaTime / static_cast<float>(steps);
     bool collided = false;
     for (int i = 0; i < steps; ++i) {
-      cx += stepX;
-      cy += stepY;
-      syncPositionWithComponents(cx, cy);
-      collided = performCollisionDetection(cx, cy, oldX, oldY, deltaTime / steps);
-      if (collided) {
-        break;
+      const float previousX = owner->getX();
+      const float previousY = owner->getY();
+      syncPositionWithComponents(previousX + velocityX * step, previousY + velocityY * step);
+      for (int iteration = 0; iteration < 4; ++iteration) {
+        if (!performCollisionDetection(owner->getX(), owner->getY(), previousX, previousY, step)) break;
+        collided = true;
+        if (owner->getEntitiesManager() && !owner->getEntitiesManager()->hasEntity(owner->getEntityID())) return collided;
       }
-      oldX = cx;
-      oldY = cy;
+      if (owner->getEntitiesManager() && !owner->getEntitiesManager()->hasEntity(owner->getEntityID())) break;
     }
     return collided;
   }
@@ -686,16 +537,6 @@ namespace Project::Components {
     return hasBounds;
   }
 
-  bool PhysicsComponent::shouldExitEarly() {
-    return std::abs(velocityX) < 0.1f && std::abs(velocityY) < 0.1f;
-  }
-
-  void PhysicsComponent::applyFriction(float fric) {
-    const float frictionFactor = Constants::DEFAULT_WHOLE - fric;
-    velocityX *= frictionFactor;
-    velocityY *= frictionFactor;
-  }
-
   void PhysicsComponent::syncPositionWithComponents(float x, float y) {
     if (!owner) return;
     owner->setPosition(x, y);
@@ -709,11 +550,7 @@ namespace Project::Components {
     }
   }
 
-  void PhysicsComponent::updateRotationState(float deltaTime, bool collisionOccurred) {
-    if (collisionOccurred && rotationSpeed != 0.0f) {
-      angularVelocity = rotationSpeed;
-    }
-
+  void PhysicsComponent::updateRotationState(float deltaTime) {
     angularVelocity += angularAcceleration * deltaTime;
     angularAcceleration = 0.0f;
 
@@ -742,8 +579,5 @@ namespace Project::Components {
       }
     }
 
-    if (velocityX == 0.0f && velocityY == 0.0f) {
-      angularVelocity = 0.0f;
-    }
   }
 }

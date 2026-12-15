@@ -67,6 +67,8 @@ namespace Project::Components {
     Project::Handlers::KeyHandler* keyHandler = nullptr;
     Project::Entities::Entity* owner = nullptr;
     KeysComponent* keysComp = nullptr;
+    bool turnRequested = false;
+    bool controlsAngularVelocity = false;
 
     MotionData data;
 

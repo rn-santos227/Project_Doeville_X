@@ -14,6 +14,9 @@ namespace Project::Libraries::Constants {
   constexpr float DEFAULT_FRICTION = 0.1f;
   constexpr float DEFAULT_DAMPING = 0.1f;
   constexpr float DEFAULT_COLLISION_THRESHOLD = 0.1f;
+  constexpr float COLLISION_SLOP = 0.001f;
+  constexpr float MAX_PHYSICS_STEP = 1.0f / 60.0f;
+  constexpr int MAX_COLLISION_SUBSTEPS = 256;
   constexpr float DEFAULT_PUSH_FORCE = 1.0f;
   constexpr float DEFAULT_MASS = 1.0f;
   constexpr float DEFAULT_DENSITY = 0.1f;

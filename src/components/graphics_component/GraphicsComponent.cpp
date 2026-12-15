@@ -50,7 +50,7 @@ namespace Project::Components {
 
   GraphicsComponent::~GraphicsComponent() {
     if (!data.pendingTexturePath.empty()) {
-      destroyTexture();
+      texture = nullptr; // ResourcesHandler owns cached textures.
     }
     textureFuture = std::future<SDL_Texture*>();
     data.pendingTexturePath.clear();
@@ -255,7 +255,7 @@ namespace Project::Components {
   }
 
   bool GraphicsComponent::setTexture(ResourcesHandler& resourcesHandler, const std::string& imagePath) {
-    destroyTexture();
+    texture = nullptr; // ResourcesHandler owns cached textures.
 
     textureFuture = resourcesHandler.loadTextureAsync(renderer, imagePath);
     data.pendingTexturePath = imagePath;
@@ -267,7 +267,7 @@ namespace Project::Components {
 
   void GraphicsComponent::setShape(int width, int height, SDL_Color color) {
     if (!data.pendingTexturePath.empty()) {
-      destroyTexture();
+      texture = nullptr; // ResourcesHandler owns cached textures.
     }
     
     textureFuture = std::future<SDL_Texture*>();
@@ -286,7 +286,7 @@ namespace Project::Components {
   }
 
   void GraphicsComponent::setCircle(int r, SDL_Color color) {
-    destroyTexture();
+    texture = nullptr; // ResourcesHandler owns cached textures.
     textureFuture = std::future<SDL_Texture*>();
     data.pendingTexturePath.clear();
     if (data.destRect.w != r * Constants::CIRCLE_DIAMETER_MULTIPLIER ||

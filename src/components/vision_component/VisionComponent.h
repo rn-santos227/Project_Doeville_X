@@ -55,7 +55,6 @@ namespace Project::Components {
 
     std::vector<SDL_FPoint> endpoints;
     std::vector<Project::Entities::Entity*> visibleEntities;
-    SDL_FPoint positionOffset{0.f, 0.f};
     float darknessAlpha{0.f};
 
     std::pair<SDL_FPoint, Project::Entities::Entity*> castSingleRay(float angleDegrees);

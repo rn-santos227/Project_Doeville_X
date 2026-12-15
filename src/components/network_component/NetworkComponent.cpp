@@ -20,12 +20,16 @@ namespace Project::Components {
   namespace Keys = Project::Libraries::Keys;
   NetworkComponent::NetworkComponent(LogsManager& logsManager, NetworkService& service)
     : BaseComponent(logsManager), network(service) {
-    network.onPayload([this](const NetworkService::Payload& p) {
-      applyPayload(p);
+    std::weak_ptr<int> alive = lifetime;
+    subscription = network.onPayload([this, alive](const NetworkService::Payload& p) {
+      if (!alive.expired()) applyPayload(p);
     });
   }
 
+  NetworkComponent::~NetworkComponent() { lifetime.reset(); network.removePayloadHandler(subscription); }
+
   void NetworkComponent::update(float) {
+    network.poll();
     if (!isActive() || data.endpoint.empty()) return;
 
     if (!data.connected) {
@@ -37,7 +41,8 @@ namespace Project::Components {
     if (!owner) return;
     std::ostringstream ss;
     ss << owner->getEntityID() << ':' << owner->getX() << ',' << owner->getY() << ',' << owner->getZ();
-    NetworkService::Payload payload(ss.str().begin(), ss.str().end());
+    const auto message = ss.str();
+    NetworkService::Payload payload(message.begin(), message.end());
     if (data.protocol == Project::Services::NetworkProtocol::P2P)
       network.broadcast(payload);
     else

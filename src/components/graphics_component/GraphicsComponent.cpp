@@ -556,7 +556,7 @@ namespace Project::Components {
 
   void GraphicsComponent::updateRotationCache() {
     if (data.rotation != lastCachedRotation) {
-      const float angleRad = data.rotation * static_cast<float>(M_PI) / Constants::ANGLE_180_DEG;
+      const float angleRad = data.rotation * Constants::DEG_TO_RAD;
       cachedCos = std::cos(angleRad);
       cachedSin = std::sin(angleRad);
       lastCachedRotation = data.rotation;

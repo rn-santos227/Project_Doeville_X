@@ -10,6 +10,7 @@
 #include "components/physics_component/PhysicsComponent.h"
 #include "components/bounding_box_component/BoundingBoxComponent.h"
 #include "entities/Entity.h"
+#include "entities/EntitiesManager.h"
 #include "libraries/constants/Constants.h"
 #include "utilities/geometry/GeometryUtils.h"
 #include "utilities/profiler/Profiler.h"
@@ -28,7 +29,7 @@ namespace Project::Systems {
   }
 
   void Project::Systems::PhysicsSystem::add(PhysicsComponent* component) {
-    if (component) components.push_back(component);
+    if (component && std::find(components.begin(), components.end(), component) == components.end()) components.push_back(component);
   }
 
   void Project::Systems::PhysicsSystem::remove(PhysicsComponent* component) {
@@ -36,7 +37,7 @@ namespace Project::Systems {
   }
 
   void Project::Systems::PhysicsSystem::addStaticCollider(BoundingBoxComponent* box) {
-    if (box) staticColliders.push_back(box);
+    if (box && std::find(staticColliders.begin(), staticColliders.end(), box) == staticColliders.end()) staticColliders.push_back(box);
   }
 
   void Project::Systems::PhysicsSystem::removeStaticCollider(BoundingBoxComponent* box) {
@@ -45,9 +46,37 @@ namespace Project::Systems {
 
   void Project::Systems::PhysicsSystem::update(float deltaTime) {
     PROFILE_SCOPE(Constants::PHYSICS_PROFILE);
+    if (!std::isfinite(deltaTime) || deltaTime <= 0.0f) return;
+    resetMetrics();
     grid.clear();
     highPriorityGrid.clear();
     lowPriorityGrid.clear();
+    categoryGrids.clear();
+    quadtree.clear();
+    bvh.clear();
+    sweepPairs.clear();
+    sweepPairKeys.clear();
+    colliderOwners.clear();
+
+    auto activeComponents = components;
+    std::stable_sort(activeComponents.begin(), activeComponents.end(), [](const auto* first, const auto* second) {
+      const auto* a = first ? first->getOwner() : nullptr;
+      const auto* b = second ? second->getOwner() : nullptr;
+      return (a ? a->getEntityID() : std::string{}) < (b ? b->getEntityID() : std::string{});
+    });
+    auto retainOwner = [&](Project::Entities::Entity* owner) {
+      if (!owner) return false;
+      if (auto* manager = owner->getEntitiesManager()) {
+        auto entity = manager->getEntity(owner->getEntityID());
+        if (!entity) return false;
+        colliderOwners.push_back(std::move(entity));
+      }
+      return true;
+    };
+    for (auto* comp : activeComponents) if (comp) retainOwner(comp->getOwner());
+    for (auto* box : staticColliders) if (box) retainOwner(box->getOwner());
+    // A callback may also clear the system or unload the scene.
+    const auto frameOwners = colliderOwners;
 
     SDL_FRect worldBounds{0.f, 0.f, 0.f, 0.f};
     bool hasWorldBounds = false;
@@ -64,10 +93,10 @@ namespace Project::Systems {
       }
     };
 
-    for (auto* comp : components) {
+    for (auto* comp : activeComponents) {
       if (!comp || !comp->isActive()) continue;
       auto* owner = comp->getOwner();
-      if (!owner) continue;
+      if (!owner || !owner->isActive()) continue;
       auto* box = owner->getBoundingBoxComponent();
       accumulateBounds(box);
     }
@@ -105,22 +134,29 @@ namespace Project::Systems {
     std::vector<std::pair<SDL_FRect, Project::Utilities::Collider>> allObjects;
     allObjects.reserve(components.size() + staticColliders.size());
 
-    for (auto* comp : components) {
+    for (auto* comp : activeComponents) {
       if (!comp || !comp->isActive()) continue;
       
       Project::Entities::Entity* owner = comp->getOwner();
-      if (!owner) continue;
+      if (!owner || !owner->isActive()) continue;
       
       Project::Components::BoundingBoxComponent* box = owner->getBoundingBoxComponent();
-      if (!box) continue;
+      if (!box || !box->isActive()) continue;
       
       SDL_FRect fBounds{0.f,0.f,0.f,0.f};
       if (!computeBounds(box, fBounds)) continue;
+      // The index is built before movement. Include every possible displacement
+      // this frame so later bodies can still find colliders that already moved.
+      const float padding = Constants::TERMINAL_VELOCITY * deltaTime + Constants::COLLISION_SLOP;
+      fBounds.x -= padding;
+      fBounds.y -= padding;
+      fBounds.w += 2.0f * padding;
+      fBounds.h += 2.0f * padding;
       SDL_Rect bounds{
         static_cast<int>(std::floor(fBounds.x)),
         static_cast<int>(std::floor(fBounds.y)),
-        static_cast<int>(std::ceil(fBounds.w)),
-        static_cast<int>(std::ceil(fBounds.h))
+        static_cast<int>(std::ceil(fBounds.x + fBounds.w) - std::floor(fBounds.x)),
+        static_cast<int>(std::ceil(fBounds.y + fBounds.h) - std::floor(fBounds.y))
       };
       
       Project::Utilities::Collider collider{box, comp, owner};
@@ -140,27 +176,6 @@ namespace Project::Systems {
       dynamicObjects.emplace_back(fBounds, collider);
       allObjects.emplace_back(fBounds, collider);
 
-      float centerX = worldBounds.x + worldBounds.w * Constants::CENTER_FACTOR;
-      float centerY = worldBounds.y + worldBounds.h * Constants::CENTER_FACTOR;
-      float dx = owner->getX() - centerX;
-      float dy = owner->getY() - centerY;
-      float dist = std::sqrt(dx * dx + dy * dy);
-      float tick = Constants::HIGH_TICK_RATE;
-      switch (comp->getUpdateFrequency()) {
-        case Project::Components::UpdateFrequency::LOW:
-          tick = Constants::LOW_TICK_RATE;
-          break;
-        default:
-          tick = Constants::HIGH_TICK_RATE;
-          break;
-      }
-      if (dist > Constants::FAR_DISTANCE_THRESHOLD) {
-        tick = (tick > Constants::HIGH_TICK_RATE ? tick : Constants::DEFAULT_TICK_RATE) * Constants::FAR_TICK_MULTIPLIER;
-      } else if (dist > Constants::MID_DISTANCE_THRESHOLD) {
-        tick = (tick > Constants::HIGH_TICK_RATE ? tick : Constants::DEFAULT_TICK_RATE) * Constants::MID_TICK_MULTIPLIER;
-      }
-      comp->setTickRate(tick);
-
       auto& catGrid = categoryGrids[owner->getEntityCategory()];
       catGrid.setCellSize(targetCell);
       catGrid.insert(collider, bounds);
@@ -168,14 +183,15 @@ namespace Project::Systems {
 
     for (auto* box : staticColliders) {
       if (!box || !box->isActive()) continue;
+      if (box->getOwner() && !box->getOwner()->isActive()) continue;
 
       SDL_FRect fBounds{0.f, 0.f, 0.f, 0.f};
       if (!computeBounds(box, fBounds)) continue;
       SDL_Rect bounds{
         static_cast<int>(std::floor(fBounds.x)),
         static_cast<int>(std::floor(fBounds.y)),
-        static_cast<int>(std::ceil(fBounds.w)),
-        static_cast<int>(std::ceil(fBounds.h))
+        static_cast<int>(std::ceil(fBounds.x + fBounds.w) - std::floor(fBounds.x)),
+        static_cast<int>(std::ceil(fBounds.y + fBounds.h) - std::floor(fBounds.y))
       };
 
       Project::Utilities::Collider collider{box, nullptr, box->getOwner()};
@@ -206,8 +222,10 @@ namespace Project::Systems {
     auto end = std::chrono::high_resolution_clock::now();
     metrics.lastBroadPhaseMs = std::chrono::duration<float, std::milli>(end - start).count();
 
-    for (auto* comp : components) {
-      if (comp && comp->isActive()) {
+    for (auto* comp : activeComponents) {
+      auto* owner = comp ? comp->getOwner() : nullptr;
+      if (comp && comp->isActive() && owner && owner->isActive()
+          && (!owner->getEntitiesManager() || owner->getEntitiesManager()->hasEntity(owner->getEntityID()))) {
         comp->update(deltaTime);
       }
     }
@@ -216,6 +234,16 @@ namespace Project::Systems {
   void Project::Systems::PhysicsSystem::clear() {
     components.clear();
     staticColliders.clear();
+    grid.clear();
+    highPriorityGrid.clear();
+    lowPriorityGrid.clear();
+    categoryGrids.clear();
+    quadtree.clear();
+    bvh.clear();
+    sweepPairs.clear();
+    sweepPairKeys.clear();
+    colliderOwners.clear();
+    resetMetrics();
   }
 
   void Project::Systems::PhysicsSystem::recordSpatialQuery(float ms) {

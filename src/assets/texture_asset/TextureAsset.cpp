@@ -15,7 +15,7 @@ namespace Project::Assets {
 
   TextureAsset::~TextureAsset() {
     if (data.texture) {
-      SDL_DestroyTexture(data.texture);
+      // Borrowed from ResourcesHandler; released with its atlas.
       data.texture = nullptr;
     }
   }

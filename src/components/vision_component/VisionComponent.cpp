@@ -5,6 +5,7 @@
 #include <string>
 #include <unordered_set>
 
+#include "components/physics_component/PhysicsComponent.h"
 #include "libraries/constants/Constants.h"
 #include "libraries/keys/Keys.h"
 #include "utilities/string/StringUtils.h"
@@ -24,7 +25,13 @@ namespace Project::Components {
     namespace Constants = Project::Libraries::Constants;
     if (!isActive()) return;
     if (owner) {
+      entitiesManager = owner->getEntitiesManager();
       setEntityPosition(owner->getX(), owner->getY());
+      if (auto* physics = owner->getPhysicsComponent(); physics && physics->isRotationEnabled()) {
+        data.direction = physics->getRotation();
+      } else if (auto* box = owner->getBoundingBoxComponent(); box && box->isRotationEnabled()) {
+        data.direction = box->getRotation();
+      }
     }
 
     float target = data.revealDarkness ?  Constants::DEFAULT_WHOLE : 0.0f;
@@ -62,34 +69,34 @@ namespace Project::Components {
   }
 
   void VisionComponent::setEntityPosition(float x, float y) {
-    data.position = {
-      x + positionOffset.x + data.offsetX,
-      y + positionOffset.y + data.offsetY
-    };
+    // Resolve the center after all components have been attached, including
+    // local collider offsets and rotation. Lua table iteration order varies.
+    SDL_FPoint center{x, y};
+    if (owner) {
+      if (auto* box = owner->getBoundingBoxComponent()) {
+        const auto bounds = box->getProxyAABB();
+        if (bounds.w > 0.0f || bounds.h > 0.0f) {
+          center = {bounds.x + bounds.w * 0.5f, bounds.y + bounds.h * 0.5f};
+        }
+      }
+    }
+    data.position = {center.x + data.offsetX, center.y + data.offsetY};
   }
 
   void VisionComponent::setEntityReference(Project::Entities::Entity* entity) {
     owner = entity;
     entitiesManager = entity ? entity->getEntitiesManager() : nullptr;
-    positionOffset = {0.f, 0.f};
-    if (!entity) return;
-    if (auto* box = entity->getBoundingBoxComponent()) {
-      const auto& boxes = box->getBoxes();
-      if (!boxes.empty()) {
-        positionOffset.x = boxes[0].w * 0.5f;
-        positionOffset.y = boxes[0].h * 0.5f;
-      }
-    }
+    if (owner) setEntityPosition(owner->getX(), owner->getY());
   }
- 
+
   bool VisionComponent::canSee(const Project::Entities::Entity* target) const {
     return std::find(visibleEntities.begin(), visibleEntities.end(), target) != visibleEntities.end();
   }
 
   void VisionComponent::renderMask(SDL_Renderer* target) {
     using namespace Project::Libraries::Constants;
-    if (!target || !data.revealDarkness) return;
-    if (endpoints.size() < INDEX_TWO) return;
+    if (!target || !isActive() || !data.revealDarkness ||
+        (owner && !owner->isActive()) || endpoints.size() < 2) return;
 
     float camX = 0.0f, camY = 0.0f, zoom = DEFAULT_WHOLE;
     if (cameraHandler) {
@@ -97,123 +104,42 @@ namespace Project::Components {
       camY = std::floor(cameraHandler->getY());
       zoom = cameraHandler->getZoom();
     }
-
     auto toScreen = [&](const SDL_FPoint& p) {
       return SDL_FPoint{(p.x - camX) * zoom, (p.y - camY) * zoom};
     };
-
-    SDL_FPoint renderPos = toScreen(data.position);
-
-    const float fade = 20.f;
-    SDL_Color transparent{0, 0, 0, 0};
-    SDL_Color edge{0, 0, 0, FULL_ALPHA};
+    const SDL_FPoint renderPos = toScreen(data.position);
+    const float fade = 20.0f;
+    // White reveals the scene in a brightness mask. Transparent outer edges
+    // preserve existing reveals instead of painting black over another cone.
+    const SDL_Color inner{255, 255, 255,
+      static_cast<Uint8>(std::clamp(darknessAlpha, 0.0f, 1.0f) * FULL_ALPHA)};
+    const SDL_Color edge{255, 255, 255, 0};
+    SDL_BlendMode previousBlend;
+    SDL_GetRenderDrawBlendMode(target, &previousBlend);
+    SDL_SetRenderDrawBlendMode(target, SDL_BLENDMODE_BLEND);
 
     auto computeInner = [&](const SDL_FPoint& p) {
-      float dx = p.x - data.position.x;
-      float dy = p.y - data.position.y;
-      float dist = std::hypot(dx, dy);
-      if (dist <= fade) return SDL_FPoint{data.position.x, data.position.y};
-      float scale = (dist - fade) / dist;
+      const float dx = p.x - data.position.x, dy = p.y - data.position.y;
+      const float dist = std::hypot(dx, dy);
+      if (dist <= fade) return data.position;
+      const float scale = (dist - fade) / dist;
       return SDL_FPoint{data.position.x + dx * scale, data.position.y + dy * scale};
     };
-
-    size_t n = endpoints.size();
-    if (data.shape == VisionShape::CIRCLE) {
-      for (size_t i = 0; i < n; ++i) {
-        size_t j = (i + 1) % n;
-        SDL_FPoint p0 = endpoints[i];
-        SDL_FPoint p1 = endpoints[j];
-        SDL_FPoint i0 = computeInner(p0);
-        SDL_FPoint i1 = computeInner(p1);
-
-        SDL_FPoint sp0 = toScreen(p0);
-        SDL_FPoint sp1 = toScreen(p1);
-        SDL_FPoint si0 = toScreen(i0);
-        SDL_FPoint si1 = toScreen(i1);
-
-        SDL_Vertex innerTri[INDEX_THREE] = {
-          {renderPos, transparent, {0, 0}}, 
-          {si0, transparent, {0, 0}},
-          {si1, transparent, {0, 0}}
-        };
-        SDL_RenderGeometry(target, nullptr, innerTri, INDEX_THREE, nullptr, 0);
-
-        SDL_Vertex ringTri1[INDEX_THREE] = {
-          {si0, transparent, {0, 0}},
-          {sp0, edge, {0, 0}},
-          {sp1, edge, {0, 0}}
-        };
-        
-        SDL_Vertex ringTri2[INDEX_THREE] = {
-          {si0, transparent, {0, 0}},
-          {sp1, edge, {0, 0}},
-          {si1, transparent, {0, 0}}
-        };
-        
-        SDL_RenderGeometry(target, nullptr, ringTri1, INDEX_THREE, nullptr, 0);
-        SDL_RenderGeometry(target, nullptr, ringTri2, INDEX_THREE, nullptr, 0);
-      }
-    } else {
-      for (size_t i = 0; i + 1 < n; ++i) {
-        SDL_FPoint p0 = endpoints[i];
-        SDL_FPoint p1 = endpoints[i + 1];
-        SDL_FPoint i0 = computeInner(p0);
-        SDL_FPoint i1 = computeInner(p1);
-
-        SDL_FPoint sp0 = toScreen(p0);
-        SDL_FPoint sp1 = toScreen(p1);
-        SDL_FPoint si0 = toScreen(i0);
-        SDL_FPoint si1 = toScreen(i1);
-
-        SDL_Vertex innerTri[INDEX_THREE] = {
-          {renderPos, transparent, {0, 0}},
-          {si0, transparent, {0, 0}},
-          {si1, transparent, {0, 0}}
-        };
-        SDL_RenderGeometry(target, nullptr, innerTri, INDEX_THREE, nullptr, 0);
-
-        SDL_Vertex ringTri1[INDEX_THREE] = {
-          {si0, transparent, {0, 0}},
-          {sp0, edge, {0, 0}},
-          {sp1, edge, {0, 0}}
-        };
-        
-        SDL_Vertex ringTri2[INDEX_THREE] = {
-          {si0, transparent, {0, 0}},
-          {sp1, edge, {0, 0}},
-          {si1, transparent, {0, 0}}
-        };
-        
-        SDL_RenderGeometry(target, nullptr, ringTri1, INDEX_THREE, nullptr, 0);
-        SDL_RenderGeometry(target, nullptr, ringTri2, INDEX_THREE, nullptr, 0);
-      }
-      
-      SDL_FPoint pStart = endpoints.front();
-      SDL_FPoint pEnd = endpoints.back();
-      SDL_FPoint iStart = computeInner(pStart);
-      SDL_FPoint iEnd = computeInner(pEnd);
-
-      SDL_FPoint spStart = toScreen(pStart);
-      SDL_FPoint spEnd = toScreen(pEnd);
-      SDL_FPoint siStart = toScreen(iStart);
-      SDL_FPoint siEnd = toScreen(iEnd);
-
-
-      SDL_Vertex side1[INDEX_THREE] = {
-        {renderPos, transparent, {0, 0}},
-        {siStart, transparent, {0, 0}},
-        {spStart, edge, {0, 0}}
+    const size_t n = endpoints.size();
+    const size_t segments = data.shape == VisionShape::CIRCLE ? n : n - 1;
+    for (size_t i = 0; i < segments; ++i) {
+      const SDL_FPoint p0 = toScreen(endpoints[i]);
+      const SDL_FPoint p1 = toScreen(endpoints[(i + 1) % n]);
+      const SDL_FPoint i0 = toScreen(computeInner(endpoints[i]));
+      const SDL_FPoint i1 = toScreen(computeInner(endpoints[(i + 1) % n]));
+      const SDL_Vertex vertices[] = {
+        {renderPos, inner, {0, 0}}, {i0, inner, {0, 0}}, {i1, inner, {0, 0}},
+        {i0, inner, {0, 0}}, {p0, edge, {0, 0}}, {p1, edge, {0, 0}},
+        {i0, inner, {0, 0}}, {p1, edge, {0, 0}}, {i1, inner, {0, 0}}
       };
-      
-      SDL_Vertex side2[INDEX_THREE] = {
-        {renderPos, transparent, {0, 0}},
-        {spEnd, edge, {0, 0}},
-        {siEnd, transparent, {0, 0}}
-      };
-      
-      SDL_RenderGeometry(target, nullptr, side1, INDEX_THREE, nullptr, 0);
-      SDL_RenderGeometry(target, nullptr, side2, INDEX_THREE, nullptr, 0);
+      SDL_RenderGeometry(target, nullptr, vertices, 9, nullptr, 0);
     }
+    SDL_SetRenderDrawBlendMode(target, previousBlend);
   }
 
   std::pair<SDL_FPoint, Project::Entities::Entity*> VisionComponent::castSingleRay(float angleDegrees) {
@@ -231,16 +157,51 @@ namespace Project::Components {
     float origin[2] = {data.position.x, data.position.y};
     float dir[2] = {dx, dy};
 
+    auto recordHit = [&](float t, Project::Entities::Entity* entity) {
+      if (t >= 0.0f && t < closest) {
+        closest = t;
+        end = {origin[0] + dir[0] * t, origin[1] + dir[1] * t};
+        hitEntity = entity;
+      }
+    };
+    auto castEdge = [&](SDL_FPoint a, SDL_FPoint b, Project::Entities::Entity* entity) {
+      const float ex = b.x - a.x, ey = b.y - a.y;
+      const float denominator = dx * ey - dy * ex;
+      if (std::abs(denominator) < RAYCAST_EPSILON) return;
+      const float ax = a.x - origin[0], ay = a.y - origin[1];
+      const float t = (ax * ey - ay * ex) / denominator;
+      const float u = (ax * dy - ay * dx) / denominator;
+      if (u >= 0.0f && u <= 1.0f) recordHit(t, entity);
+    };
+
     for (auto* base : entitiesManager->getComponentArray(ComponentType::BOUNDING_BOX)) {
       auto* box = dynamic_cast<BoundingBoxComponent*>(base);
-      if (!box || !box->isActive() || !box->isSolid()) continue;
-      for (const auto& rect : box->getBoxes()) {
+      if (!box || !box->isActive() || !box->isSolid() || box->getOwner() == owner ||
+          (box->getOwner() && !box->getOwner()->isActive())) continue;
+      for (const auto& rect : box->getOrientedBoxes()) {
+        for (int i = 0; i < 4; ++i) {
+          castEdge(rect.corners[i], rect.corners[(i + 1) % 4], box->getOwner());
+        }
+      }
+      for (const auto& circle : box->getCircles()) {
+        const float ox = origin[0] - circle.x, oy = origin[1] - circle.y;
+        const float projection = ox * dx + oy * dy;
+        const float discriminant = projection * projection -
+          (ox * ox + oy * oy - circle.r * circle.r);
+        if (discriminant < 0.0f) continue;
+        const float root = std::sqrt(discriminant);
+        const float entry = -projection - root;
+        recordHit(entry >= 0.0f ? entry : -projection + root, box->getOwner());
+      }
+      for (const auto& polygon : box->getPolygons()) {
+        for (size_t i = 0; i < polygon.vertices.size(); ++i) {
+          castEdge(polygon.vertices[i], polygon.vertices[(i + 1) % polygon.vertices.size()], box->getOwner());
+        }
+      }
+      for (const auto& capsule : box->getCapsules()) {
         float t;
-        if (rayIntersectsAABB(origin, dir, rect, t) &&
-            t > ANGLE_0_DEG && t < closest) {
-          closest = t;
-          end = {origin[0] + dir[0] * t, origin[1] + dir[1] * t};
-          hitEntity = box->getOwner();
+        if (rayIntersectsAABB(origin, dir, Project::Utilities::GeometryUtils::capsuleBounds(capsule), t)) {
+          recordHit(t, box->getOwner());
         }
       }
     }
@@ -248,6 +209,12 @@ namespace Project::Components {
     for (auto* base : entitiesManager->getComponentArray(ComponentType::GRAPHICS)) {
       auto* gfx = dynamic_cast<GraphicsComponent*>(base);
       if (!gfx || !gfx->isActive() || !gfx->isOccluder() || gfx->getOwner() == owner) continue;
+      if (auto* entity = gfx->getOwner()) {
+        if (!entity->isActive()) continue;
+        // A solid collider already supplies its actual shape above.
+        auto* box = entity->getBoundingBoxComponent();
+        if (box && box->isActive() && box->isSolid()) continue;
+      }
       float t;
       if (rayIntersectsAABB(origin, dir, gfx->getBoundingBox(), t) &&
           t > ANGLE_0_DEG && t < closest) {
@@ -290,16 +257,20 @@ namespace Project::Components {
     using namespace Project::Libraries::Constants;
     endpoints.clear();
     visibleEntities.clear();
-    float startAngle = ANGLE_0_DEG;
-    float endAngle = ANGLE_360_DEG;
-    if (data.shape == VisionShape::CONE) {
-      startAngle = data.direction - data.angle * DEFAULT_HALF;
-      endAngle = data.direction + data.angle * DEFAULT_HALF;
-    }
-    float step = (endAngle - startAngle) / static_cast<float>(data.rays);
+    if (!std::isfinite(data.radius) || data.radius <= 0.0f ||
+        !std::isfinite(data.direction) || !std::isfinite(data.angle)) return;
+    const bool circle = data.shape == VisionShape::CIRCLE;
+    const float span = circle ? ANGLE_360_DEG : std::clamp(data.angle, 0.0f, ANGLE_360_DEG);
+    if (span <= 0.0f) return;
+    const float startAngle = circle ? 0.0f : data.direction - span * DEFAULT_HALF;
+    const int rays = std::clamp(data.rays, 3, 4096);
+    const int count = circle ? rays : rays + 1;
+    const float step = span / static_cast<float>(rays);
     std::unordered_set<Project::Entities::Entity*> unique;
-    for (float a = startAngle; a <= endAngle; a += step) {
-      auto [pt, hit] = castSingleRay(a);
+    // Indexing includes both cone boundaries and never duplicates a circle's
+    // closing ray or loops forever for a zero ray count / zero cone angle.
+    for (int i = 0; i < count; ++i) {
+      auto [pt, hit] = castSingleRay(startAngle + step * i);
       endpoints.emplace_back(pt);
       if (hit && hit != owner) unique.insert(hit);
     }

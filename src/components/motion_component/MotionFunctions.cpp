@@ -1,6 +1,7 @@
 #include "MotionComponent.h"
 #include "MotionFunctions.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "components/bounding_box_component/BoundingBoxComponent.h"
@@ -45,6 +46,9 @@ namespace Project::Components {
     }
 
     if (auto* physics = dynamic_cast<PhysicsComponent*>(owner->getComponent(Components::PHYSICS_COMPONENT))) {
+      physics->setAngularVelocity(0.0f);
+      comp->turnRequested = false;
+      comp->controlsAngularVelocity = false;
       if (comp->brakePower >= Constants::DEFAULT_WHOLE) {
         physics->setVelocity(0.0f, 0.0f);
       } else {
@@ -73,6 +77,8 @@ namespace Project::Components {
     if (auto* physics = dynamic_cast<PhysicsComponent*>(owner->getComponent(Components::PHYSICS_COMPONENT))) {
       physics->setRotationEnabled(true);
       physics->setAngularVelocity(left ? -amount : amount);
+      comp->turnRequested = true;
+      comp->controlsAngularVelocity = true;
     } else {
       box->setRotation(box->getRotation() + (left ? -amount : amount));
     }
@@ -80,11 +86,25 @@ namespace Project::Components {
 
   void MotionFunctions::handleStandard(MotionComponent* comp, float& velX, float& velY, bool left, bool right, bool up, bool down, float deltaTime, bool hasInput) {
     if (!comp) return;
+    float directionX = static_cast<float>(right) - static_cast<float>(left);
+    float directionY = static_cast<float>(down) - static_cast<float>(up);
+    const float length = std::hypot(directionX, directionY);
+    if (length > 0.0f) {
+      directionX /= length;
+      directionY /= length;
+    }
     if (comp->accelerationEnabled) {
-      if (left) {
-        velX -= comp->acceleration * deltaTime;
-      } else if (right) {
-        velX += comp->acceleration * deltaTime;
+      if (length == 0.0f) {
+        const float speed = std::hypot(velX, velY);
+        if (speed > 0.0f) {
+          const float scale = std::max(0.0f, speed - std::max(0.0f, comp->friction) * deltaTime) / speed;
+          velX *= scale;
+          velY *= scale;
+        }
+        return;
+      }
+      if (directionX != 0.0f) {
+        velX += directionX * comp->acceleration * deltaTime;
       } else {
         if (velX > 0.0f) {
           velX -= comp->friction * deltaTime;
@@ -95,10 +115,8 @@ namespace Project::Components {
         }
       }
 
-      if (up) {
-        velY -= comp->acceleration * deltaTime;
-      } else if (down) {
-        velY += comp->acceleration * deltaTime;
+      if (directionY != 0.0f) {
+        velY += directionY * comp->acceleration * deltaTime;
       } else {
         if (velY > 0.0f) {
           velY -= comp->friction * deltaTime;
@@ -109,20 +127,8 @@ namespace Project::Components {
         }
       }
     } else if (hasInput) {
-      velX = 0.0f;
-      velY = 0.0f;
-
-      if (left) {
-        velX = -comp->maxSpeed;
-      } else if (right) {
-        velX = comp->maxSpeed;
-      }
-
-      if (up) {
-        velY = -comp->maxSpeed;
-      } else if (down) {
-        velY = comp->maxSpeed;
-      }
+      velX = directionX * std::max(0.0f, comp->maxSpeed);
+      velY = directionY * std::max(0.0f, comp->maxSpeed);
     }
   }
 

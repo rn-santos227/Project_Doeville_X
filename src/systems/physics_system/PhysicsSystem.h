@@ -2,6 +2,7 @@
 #define PHYSICS_SYSTEM_H
 
 #include <chrono>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
@@ -64,6 +65,8 @@ namespace Project::Systems {
     
     std::vector<Project::Components::PhysicsComponent*> components;
     std::vector<Project::Components::BoundingBoxComponent*> staticColliders;
+    // Keep indexed colliders alive through callbacks and until the next rebuild.
+    std::vector<std::shared_ptr<Project::Entities::Entity>> colliderOwners;
 
     SDL_FRect unionRect(const SDL_FRect& a, const SDL_FRect& b) const;
     bool computeBounds(Project::Components::BoundingBoxComponent* box, SDL_FRect& bounds) const;

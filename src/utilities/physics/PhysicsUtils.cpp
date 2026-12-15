@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "libraries/constants/FloatConstants.h"
 #include "libraries/constants/NumericConstants.h"
@@ -121,6 +122,10 @@ namespace Project::Utilities {
   }
 
   void PhysicsUtils::clampVelocity(Velocity& velocity, float maxSpeed) {
+    if (maxSpeed <= 0.0f) {
+      velocity.set(0.0f, 0.0f);
+      return;
+    }
     float speed = MathUtils::magnitude(velocity.x, velocity.y);
     if (speed > maxSpeed) {
       float scale = maxSpeed / speed;
@@ -130,41 +135,60 @@ namespace Project::Utilities {
   }
 
   void PhysicsUtils::applyForces(Velocity& velocity, Velocity& acceleration, Velocity& force, float mass, float deltaTime) {
-    acceleration.x += force.x / mass;
-    acceleration.y += force.y / mass;
+    if (!std::isfinite(deltaTime) || deltaTime <= 0.0f) return;
+    const float inverseMass = std::isfinite(mass) && mass > 0.0f ? 1.0f / mass : 0.0f;
+    velocity.x += (acceleration.x + force.x * inverseMass) * deltaTime;
+    velocity.y += (acceleration.y + force.y * inverseMass) * deltaTime;
     force.set(0.0f, 0.0f);
-
-    velocity.x += acceleration.x * deltaTime;
-    velocity.y += acceleration.y * deltaTime;
     acceleration.set(0.0f, 0.0f);
   }
 
   void PhysicsUtils::applyResistance(Velocity& velocity, float friction, float density, bool isKinematic, float deltaTime) {
-    if (!isKinematic && friction > 0.0f) {
-      float decel = friction * deltaTime;
-      if (velocity.x > 0.0f) {
-        velocity.x -= decel;
-        if (velocity.x < 0.0f) velocity.x = 0.0f;
-      } else if (velocity.x < 0.0f) {
-        velocity.x += decel;
-        if (velocity.x > 0.0f) velocity.x = 0.0f;
-      }
+    if (isKinematic || !std::isfinite(deltaTime) || deltaTime <= 0.0f) return;
+    const float speed = std::hypot(velocity.x, velocity.y);
+    if (speed <= 0.0f) return;
+    friction = std::max(0.0f, friction);
+    density = std::max(0.0f, density);
+    // Integrate ds/dt = -friction - density * s without changing direction.
+    const float nextSpeed = density > 0.0f
+      ? std::max(0.0f, speed * std::exp(-density * deltaTime)
+          + friction * std::expm1(-density * deltaTime) / density)
+      : std::max(0.0f, speed - friction * deltaTime);
+    const float scale = nextSpeed / speed;
+    velocity.x *= scale;
+    velocity.y *= scale;
+  }
 
-      if (velocity.y > 0.0f) {
-        velocity.y -= decel;
-        if (velocity.y < 0.0f) velocity.y = 0.0f;
-      } else if (velocity.y < 0.0f) {
-        velocity.y += decel;
-        if (velocity.y > 0.0f) velocity.y = 0.0f;
-      }
-    }
+  void PhysicsUtils::resolveImpulse(Velocity& first, Velocity& second, SDL_FPoint normal,
+      float inverseMassFirst, float inverseMassSecond, float restitution, float friction) {
+    inverseMassFirst = std::max(0.0f, inverseMassFirst);
+    inverseMassSecond = std::max(0.0f, inverseMassSecond);
+    const float inverseMassSum = inverseMassFirst + inverseMassSecond;
+    const float length = std::hypot(normal.x, normal.y);
+    if (inverseMassSum <= 0.0f || length <= 0.0f) return;
+    normal.x /= length;
+    normal.y /= length;
+    const float relativeX = second.x - first.x;
+    const float relativeY = second.y - first.y;
+    const float normalSpeed = relativeX * normal.x + relativeY * normal.y;
+    if (normalSpeed >= 0.0f) return;
 
-    if (!isKinematic && density > 0.0f) {
-      float factor = Constants::DEFAULT_WHOLE - density * deltaTime;
-      if (factor < 0.0f) factor = 0.0f;
-      velocity.x *= factor;
-      velocity.y *= factor;
-    }
+    restitution = std::clamp(restitution, 0.0f, 1.0f);
+    if (-normalSpeed < Constants::DEFAULT_COLLISION_THRESHOLD) restitution = 0.0f;
+    const float impulse = -(1.0f + restitution) * normalSpeed / inverseMassSum;
+    first.x -= impulse * normal.x * inverseMassFirst;
+    first.y -= impulse * normal.y * inverseMassFirst;
+    second.x += impulse * normal.x * inverseMassSecond;
+    second.y += impulse * normal.y * inverseMassSecond;
+
+    const SDL_FPoint tangent{-normal.y, normal.x};
+    const float tangentSpeed = relativeX * tangent.x + relativeY * tangent.y;
+    const float limit = std::max(0.0f, friction) * impulse;
+    const float tangentImpulse = std::clamp(-tangentSpeed / inverseMassSum, -limit, limit);
+    first.x -= tangentImpulse * tangent.x * inverseMassFirst;
+    first.y -= tangentImpulse * tangent.y * inverseMassFirst;
+    second.x += tangentImpulse * tangent.x * inverseMassSecond;
+    second.y += tangentImpulse * tangent.y * inverseMassSecond;
   }
 
   SDL_FPoint PhysicsUtils::getSnapOffset(const SDL_FRect& moving, const SDL_FRect& other, float /*dx*/, float /*dy*/) {
@@ -186,9 +210,9 @@ namespace Project::Utilities {
     float overlapY = (moving.h + other.h) * Constants::DEFAULT_HALF - std::abs(diffY);
 
     if (overlapX < overlapY) {
-      result.x = (diffX < 0.0f) ? -overlapX : overlapX;
+      result.x = (diffX < 0.0f) ? -(overlapX + Constants::COLLISION_SLOP) : overlapX + Constants::COLLISION_SLOP;
     } else {
-      result.y = (diffY < 0.0f) ? -overlapY : overlapY;
+      result.y = (diffY < 0.0f) ? -(overlapY + Constants::COLLISION_SLOP) : overlapY + Constants::COLLISION_SLOP;
     }
     
     return result;
@@ -203,7 +227,7 @@ namespace Project::Utilities {
 
     float overlap = minDist - distance;
     if (overlap > 0.0f) {
-      const float eps = 0.01f;
+      const float eps = Constants::COLLISION_SLOP;
       float separation = overlap + eps;
       if (distance == 0.0f) {
         if (std::abs(dx) > std::abs(dy)) {
@@ -212,8 +236,8 @@ namespace Project::Utilities {
           result.y = (dy > 0 ? -separation : separation);
         }
       } else {
-        result.x = (cx / distance) * overlap;
-        result.y = (cy / distance) * overlap;
+        result.x = (cx / distance) * separation;
+        result.y = (cy / distance) * separation;
       }
     }
     return result;
@@ -229,7 +253,7 @@ namespace Project::Utilities {
     float overlap = moving.r - distance;
     
     if (overlap >= 0.0f) {
-      const float eps = 0.01f;
+      const float eps = Constants::COLLISION_SLOP;
       float separation = overlap + eps;
       if (distance == 0.0f) {
         float leftDist = moving.x - other.x;
@@ -239,13 +263,13 @@ namespace Project::Utilities {
         float minDist = std::min({leftDist, rightDist, topDist, bottomDist});
 
         if (leftDist == minDist) {
-          result.x = -(moving.r - leftDist + eps);
+          result.x = -(moving.r + leftDist + eps);
         } else if (rightDist == minDist) {
-          result.x = moving.r - rightDist + eps;
+          result.x = moving.r + rightDist + eps;
         } else if (topDist == minDist) {
-          result.y = -(moving.r - topDist + eps);
+          result.y = -(moving.r + topDist + eps);
         } else {
-          result.y = moving.r - bottomDist + eps;
+          result.y = moving.r + bottomDist + eps;
         }
       } else {
         result.x = (cx / distance) * separation;
@@ -263,62 +287,65 @@ namespace Project::Utilities {
   }
 
   SDL_FPoint PhysicsUtils::getOBBSnapOffset(const OrientedBox& a, const OrientedBox& b, float /*dx*/, float /*dy*/) {
-    auto project = [](const OrientedBox& box, const SDL_FPoint& axis, float& min, float& max) {
-      min = std::numeric_limits<float>::max();
-      max = std::numeric_limits<float>::lowest();
-      for (int i = 0; i < Constants::INDEX_FOUR; ++i) {
-        float proj = MathUtils::dot(box.corners[i].x, box.corners[i].y, axis.x, axis.y);
-        if (proj < min) min = proj;
-        if (proj > max) max = proj;
+    auto project = [](const OrientedBox& box, SDL_FPoint axis, float& minimum, float& maximum) {
+      minimum = std::numeric_limits<float>::max();
+      maximum = std::numeric_limits<float>::lowest();
+      for (const auto& point : box.corners) {
+        const float value = point.x * axis.x + point.y * axis.y;
+        minimum = std::min(minimum, value);
+        maximum = std::max(maximum, value);
       }
     };
 
-    SDL_FPoint axes[Constants::INDEX_FOUR];
-    for (int i = 0; i < 2; ++i) {
-      const SDL_FPoint& p1 = a.corners[i];
-      const SDL_FPoint& p2 = a.corners[(i + 1) % Constants::INDEX_FOUR];
-      axes[i] = MathUtils::normalize(-(p2.y - p1.y), p2.x - p1.x);
-    }
-    for (int i = 0; i < 2; ++i) {
-      const SDL_FPoint& p1 = b.corners[i];
-      const SDL_FPoint& p2 = b.corners[(i + 1) % Constants::INDEX_FOUR];
-      axes[i + 2] = MathUtils::normalize(-(p2.y - p1.y), p2.x - p1.x);
-    }
+    float smallestDistance = std::numeric_limits<float>::max();
+    SDL_FPoint separation{0.0f, 0.0f};
+    for (const auto* box : {&a, &b}) {
+      for (int i = 0; i < 2; ++i) {
+        const auto& start = box->corners[i];
+        const auto& end = box->corners[i + 1];
+        const float length = std::hypot(end.x - start.x, end.y - start.y);
+        if (length <= 0.0f) continue;
+        const SDL_FPoint axis{-(end.y - start.y) / length, (end.x - start.x) / length};
+        float minA, maxA, minB, maxB;
+        project(a, axis, minA, maxA);
+        project(b, axis, minB, maxB);
+        if (maxA <= minB || maxB <= minA) return {0.0f, 0.0f};
 
-    SDL_FPoint centerA{0.0f, 0.0f};
-    SDL_FPoint centerB{0.0f, 0.0f};
-    for (int i = 0; i < Constants::INDEX_FOUR; ++i) {
-      centerA.x += a.corners[i].x;
-      centerA.y += a.corners[i].y;
-      centerB.x += b.corners[i].x;
-      centerB.y += b.corners[i].y;
-    }
-
-    const float quarter = Constants::DEFAULT_HALF * Constants::DEFAULT_HALF;
-    centerA.x *= quarter;
-    centerA.y *= quarter;
-    centerB.x *= quarter;
-    centerB.y *= quarter;
-
-    float smallestOverlap = std::numeric_limits<float>::max();
-    SDL_FPoint bestAxis{0.0f, 0.0f};
-
-    for (SDL_FPoint& axis : axes) {
-      float minA, maxA, minB, maxB;
-      project(a, axis, minA, maxA);
-      project(b, axis, minB, maxB);
-      float overlap = std::min(maxA, maxB) - std::max(minA, minB);
-      if (overlap < smallestOverlap) {
-        smallestOverlap = overlap;
-        float dir = MathUtils::dot(centerB.x - centerA.x, centerB.y - centerA.y, axis.x, axis.y);
-        if (dir < 0.0f) {
-          bestAxis = {-axis.x, -axis.y};
-        } else {
-          bestAxis = axis;
+        // These distances also handle one projected interval containing the other.
+        const float negative = maxA - minB;
+        const float positive = maxB - minA;
+        const float distance = std::min(negative, positive);
+        if (distance < smallestDistance) {
+          smallestDistance = distance;
+          const float signedDistance = negative <= positive
+            ? -(distance + Constants::COLLISION_SLOP)
+            : distance + Constants::COLLISION_SLOP;
+          separation = {axis.x * signedDistance, axis.y * signedDistance};
         }
       }
     }
-
-    return {bestAxis.x * smallestOverlap, bestAxis.y * smallestOverlap};
+    return separation;
   }
+
+  SDL_FPoint PhysicsUtils::getCircleOBBSnapOffset(const Circle& circle, const OrientedBox& box, float dx, float dy) {
+    const auto origin = box.corners[0];
+    const float width = std::hypot(box.corners[1].x - origin.x, box.corners[1].y - origin.y);
+    const float height = std::hypot(box.corners[3].x - origin.x, box.corners[3].y - origin.y);
+    if (width <= 0.0f || height <= 0.0f) return {0.0f, 0.0f};
+    const SDL_FPoint xAxis{(box.corners[1].x - origin.x) / width, (box.corners[1].y - origin.y) / width};
+    const SDL_FPoint yAxis{(box.corners[3].x - origin.x) / height, (box.corners[3].y - origin.y) / height};
+    const float relativeX = circle.x - origin.x;
+    const float relativeY = circle.y - origin.y;
+    const Circle local{relativeX * xAxis.x + relativeY * xAxis.y,
+      relativeX * yAxis.x + relativeY * yAxis.y, circle.r};
+    const SDL_FPoint offset = getCircleRectSnapOffset(local, {0.0f, 0.0f, width, height},
+      dx * xAxis.x + dy * xAxis.y, dx * yAxis.x + dy * yAxis.y);
+    return {offset.x * xAxis.x + offset.y * yAxis.x, offset.x * xAxis.y + offset.y * yAxis.y};
+  }
+
+  bool PhysicsUtils::checkCollision(const Circle& circle, const OrientedBox& box) {
+    const SDL_FPoint offset = getCircleOBBSnapOffset(circle, box, 0.0f, 0.0f);
+    return offset.x != 0.0f || offset.y != 0.0f;
+  }
+
 }

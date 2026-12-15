@@ -10,7 +10,6 @@ namespace Project::Components {
     UpdateFrequency updateFrequency = UpdateFrequency::NORMAL;
 
     float tickRate = 0.0f;
-    float tickAccumulator = 0.0f;
     
     // Linear motion
     Project::Utilities::Velocity force;
@@ -49,7 +48,7 @@ namespace Project::Components {
     }
 
     void setVelocity(float vx, float vy) {
-      velocity.set(vx, vy);;
+      velocity.set(vx, vy);
     }
 
     void addVelocity(float vx, float vy) {

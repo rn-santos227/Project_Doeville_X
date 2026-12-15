@@ -12,6 +12,7 @@
 #include "libraries/categories/Categories.h"
 #include "libraries/constants/FloatConstants.h"
 #include "libraries/keys/Keys.h"
+#include "utilities/physics/PhysicsUtils.h"
 
 namespace Project::Components {
    Project::Handlers::CameraHandler* BoundingBoxComponent::cameraHandler = nullptr;
@@ -293,21 +294,22 @@ namespace Project::Components {
       return false;
     }
 
-    const float oneMinusFric = Constants::DEFAULT_WHOLE - fric;
+    auto respond = [&](float restitution) {
+      Project::Utilities::Velocity moving{velocityX, velocityY};
+      Project::Utilities::Velocity stationary{};
+      Project::Utilities::PhysicsUtils::resolveImpulse(moving, stationary,
+        {-offset.x, -offset.y}, 1.0f, 0.0f, restitution, fric);
+      velocityX = moving.x;
+      velocityY = moving.y;
+    };
     
     switch (surface) {
       case SurfaceType::SLIDE:
-        if (std::abs(offset.x) >= std::abs(offset.y)) {
-          velocityX = 0.0f;
-        } else {
-          velocityY = 0.0f;
-        }
-        velocityX *= oneMinusFric;
-        velocityY *= oneMinusFric;
+      case SurfaceType::REST:
+        respond(0.0f);
         break;
         
       case SurfaceType::STICK:
-      case SurfaceType::REST:
         velocityX = 0.0f;
         velocityY = 0.0f;
         break;
@@ -328,8 +330,7 @@ namespace Project::Components {
         break;
         
       default:
-        velocityX = -velocityX * bounce * oneMinusFric;
-        velocityY = -velocityY * bounce * oneMinusFric;
+        respond(bounce);
         break;
     }
     return true;
@@ -412,7 +413,7 @@ namespace Project::Components {
     float cosA = 1.0f, sinA = 0.0f;
     if (data.rotationEnabled && !data.boxes.empty()) {
       if (data.rotation != lastCachedRotation) {
-        const float angleRad = data.rotation * static_cast<float>(M_PI) / Constants::ANGLE_180_DEG;
+        const float angleRad = data.rotation * Constants::DEG_TO_RAD;
         cachedCos = std::cos(angleRad);
         cachedSin = std::sin(angleRad);
         lastCachedRotation = data.rotation;

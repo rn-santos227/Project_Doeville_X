@@ -3,8 +3,7 @@ import json
 import shutil
 
 def ensure_folder_exists(folder_path):
-  if not os.path.exists(folder_path):
-    os.makedirs(folder_path)
+  os.makedirs(folder_path, exist_ok=True)
 
 def archive_exists(file_path):
   return os.path.exists(file_path)
@@ -13,11 +12,11 @@ def load_packages(package_file):
   if not os.path.exists(package_file):
     raise FileNotFoundError(f"Package file not found: {package_file}")
   
-  with open(package_file, "r") as file:
+  with open(package_file, "r", encoding="utf-8") as file:
     try:
       return json.load(file)
     except json.JSONDecodeError as e:
-      raise ValueError(f"Invalid package file {package_file}: {e}")
+      raise ValueError(f"Invalid package file {package_file}: {e}") from e
   
 def remove_file(filepath):
   try:

@@ -3,6 +3,9 @@
 A C++17 game engine using SDL2 and Lua. Game states, entities, layers, and assets
 are defined in Lua, with presentation styles in CSS.
 
+See [Engine reliability and crash reporting](docs/ENGINE_RELIABILITY.md) for the
+review findings, resource ownership contracts, diagnostics, and regression tests.
+
 See [Running the engine](docs/RUNNING.md) for setup instructions, Windows run
 commands, sample game controls, and troubleshooting.
 
@@ -58,7 +61,8 @@ cache/pgo/.
 
 make clean removes build/ and bin/. It preserves downloaded dependencies, the
 source configuration, and cache contents. make test runs the build and dependency
-tooling tests without downloading packages.
+tooling tests without downloading packages. make test-runtime runs engine
+lifecycle, concurrency, resource ownership, and isolated crash-reporting tests.
 
 `make test-physics` builds and runs the headless C++ physics regression suite.
 See [Physics behavior and configuration](docs/PHYSICS.md) for collision shapes,

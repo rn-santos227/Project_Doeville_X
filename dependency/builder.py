@@ -55,10 +55,6 @@ class Builder:
         build_dir = os.path.join(self.source_dir, "build")
         os.makedirs(build_dir, exist_ok=True)
 
-        cmake_cmd = shutil.which("cmake", path=env.get("PATH")) or "cmake"
-        if not shutil.which(cmake_cmd, path=env.get("PATH")):
-          raise RuntimeError("'cmake' not found in PATH")
-
         generator = None
         if self._is_windows():
           if shutil.which("mingw32-make", path=env.get("PATH")):
@@ -66,13 +62,13 @@ class Builder:
           elif shutil.which("nmake", path=env.get("PATH")):
             generator = "NMake Makefiles"
 
-        configure = [cmake_cmd, "..", f"-DCMAKE_INSTALL_PREFIX={install_prefix}"]
+        configure = [cmake, "..", f"-DCMAKE_INSTALL_PREFIX={install_prefix}"]
         if generator:
           configure += ["-G", generator]
 
         subprocess.run(configure, cwd=build_dir, check=True, env=env)
 
-        build_cmd = [cmake_cmd, "--build", ".", "--target", "install"]
+        build_cmd = [cmake, "--build", ".", "--target", "install"]
         if self._is_windows():
           build_cmd += ["--config", "Release"]
         
@@ -134,7 +130,6 @@ class Builder:
           subprocess.run([
             make_cmd,
             "install",
-            f"INSTALL_TOP={install_prefix}",
             f"INSTALL_TOP={install_path}",
           ], cwd=self.source_dir, check=True, env=env)
         
@@ -146,7 +141,6 @@ class Builder:
           subprocess.run([
             make_cmd,
             "install",
-            f"PREFIX={install_prefix}",
             f"PREFIX={prefix_path}",
           ], cwd=self.source_dir, check=True, env=env)
 
@@ -157,7 +151,7 @@ class Builder:
 
     except subprocess.CalledProcessError as e:
       print(f"Build failed for {self.source_dir}: {e}")
-      raise e
+      raise
 
   def _is_windows(self) -> bool:
     platform_val = sys.platform.lower()

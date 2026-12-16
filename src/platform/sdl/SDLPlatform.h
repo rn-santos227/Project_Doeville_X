@@ -35,13 +35,9 @@ namespace Project::Platform {
 
     SDL_Window* window;
     SDL_Renderer* renderer;
-    SDL_GLContext glContext;
 
     bool exitRequested;
     bool initialized;
-
-    bool openGLMode;
-    bool vsyncEnabled;
   };
 }
 

@@ -1,51 +1,42 @@
 #include "HotReloadWatcher.h"
-
 #include <chrono>
-
+#include "utilities/exception/CrashReporter.h"
 namespace Project::Watchers {
-  HotReloadWatcher::HotReloadWatcher(Project::Utilities::LogsManager& logs)
-  : logsManager(logs) {}
-
-  HotReloadWatcher::~HotReloadWatcher() {
-    stop();
-  }
-
+  HotReloadWatcher::HotReloadWatcher(Project::Utilities::LogsManager& logs) : logsManager(logs) {}
+  HotReloadWatcher::~HotReloadWatcher() { stop(); }
   void HotReloadWatcher::watchFile(const std::string& path, std::function<void()> onChange) {
     std::lock_guard<std::mutex> lock(watchMutex);
-    std::filesystem::file_time_type ts;
-    if (std::filesystem::exists(path)) {
-      ts = std::filesystem::last_write_time(path);
-    }
-    watches.push_back({path, ts, onChange});
+    if (stopped) return;
+    for (auto& watch : watches) if (watch.path == path) { watch.callback = std::move(onChange); return; }
+    std::error_code error;
+    auto timestamp = std::filesystem::last_write_time(path, error);
+    watches.push_back({path, timestamp, std::move(onChange)});
     if (!running) {
       running = true;
-      worker = std::thread(&HotReloadWatcher::threadFunc, this);
+      try { worker = std::thread(&HotReloadWatcher::threadFunc, this); }
+      catch (...) { running = false; throw; }
     }
   }
-
   void HotReloadWatcher::stop() {
-    if (running) {
-      running = false;
-      if (worker.joinable()) worker.join();
-    }
+    { std::lock_guard<std::mutex> lock(watchMutex); stopped = true; running = false; }
+    cv.notify_all();
+    if (worker.joinable()) worker.join();
   }
-
   void HotReloadWatcher::threadFunc() {
-    using namespace std::chrono_literals;
-    while (running) {
-      {
-        std::lock_guard<std::mutex> lock(watchMutex);
-        for (auto& w : watches) {
-          if (!std::filesystem::exists(w.path)) continue;
-          auto current = std::filesystem::last_write_time(w.path);
-          if (w.lastWrite != current) {
-            w.lastWrite = current;
-            logsManager.logMessage("Hot reloading " + w.path);
-            if (w.callback) w.callback();
-          }
+    try {
+      std::unique_lock<std::mutex> lock(watchMutex);
+      while (running) {
+        if (cv.wait_for(lock, std::chrono::seconds(1), [this] { return !running; })) break;
+        std::vector<std::function<void()>> callbacks;
+        for (auto& watch : watches) {
+          std::error_code error;
+          auto current = std::filesystem::last_write_time(watch.path, error);
+          if (!error && current != watch.lastWrite) { watch.lastWrite = current; callbacks.push_back(watch.callback); }
         }
+        lock.unlock();
+        for (auto& callback : callbacks) if (callback) callback();
+        lock.lock();
       }
-      std::this_thread::sleep_for(1s);
-    }
+    } catch (...) { Project::Utilities::CrashReporter::reportException(std::current_exception()); }
   }
 }

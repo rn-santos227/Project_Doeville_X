@@ -1,7 +1,7 @@
 #ifndef STATE_FACTORY_H
 #define STATE_FACTORY_H
 
-#include <SDL2/SDL.h>
+#include <SDL.h>
 
 #include "factories/entity/EntitiesFactory.h"
 #include "factories/layer/LayersFactory.h"

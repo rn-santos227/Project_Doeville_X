@@ -40,6 +40,7 @@ namespace Project::Handlers {
         logsManager.logMessage("Successfully loaded cursor image: " + filePath);
         cursor = SDL_CreateColorCursor(surface, hotspotX, hotspotY);
         if (cursor) {
+          ownedCursors.insert(cursor);
           cursorCache[filePath] = cursor;
         } else {
           logsManager.logWarning("Failed to create SDL cursor. Using default cursor.");
@@ -52,6 +53,7 @@ namespace Project::Handlers {
             logsManager.logWarning("Failed to create texture for cursor: " + filePath + " - " + std::string(SDL_GetError()) + ". Using fallback texture.");
             texture = getFallbackTexture();
           } else {
+            ownedTextures.insert(texture);
             textureCache[filePath] = texture;
           }
         } else {
@@ -85,6 +87,8 @@ namespace Project::Handlers {
       texture = getFallbackTexture();
     }
 
+    if (cursor && cursor != defaultCursor) ownedCursors.insert(cursor);
+    if (texture && texture != fallbackTexture) ownedTextures.insert(texture);
     cursors[state] = cursor;
     cursorTextures[state] = texture ? texture : getFallbackTexture();
   }
@@ -100,6 +104,7 @@ namespace Project::Handlers {
 
   void CursorHandler::setRenderer(SDL_Renderer* renderer) {
     this->renderer = renderer;
+    defaultCursor = SDL_GetDefaultCursor();
   }
 
   CursorState CursorHandler::getCursorState() const {
@@ -134,29 +139,16 @@ namespace Project::Handlers {
   }
 
   void CursorHandler::cleanup() {
-    ResourceCleaner::cleanupMap(cursorCache, [this](SDL_Cursor* cursor) {
-      if (cursor && cursor != defaultCursor) {
-        SDL_FreeCursor(cursor);
-      }
-    });
-
-    if (defaultCursor) {
-      SDL_FreeCursor(defaultCursor);
-      defaultCursor = nullptr;
-    }
-    cursors.clear();
-
-    ResourceCleaner::cleanupMap(textureCache, [](SDL_Texture* texture) {
-      if (texture) {
-        SDL_DestroyTexture(texture);
-      }
-    });
-
-    cursorTextures.clear();
-    if (fallbackTexture) {
-      SDL_DestroyTexture(fallbackTexture);
-      fallbackTexture = nullptr;
-    }
+    if (SDL_WasInit(SDL_INIT_VIDEO)) SDL_SetCursor(SDL_GetDefaultCursor());
+    for (auto* cursor : ownedCursors) SDL_FreeCursor(cursor);
+    for (auto* texture : ownedTextures) SDL_DestroyTexture(texture);
+    ownedCursors.clear(); ownedTextures.clear();
+    cursorCache.clear(); textureCache.clear();
+    cursors.clear(); cursorTextures.clear();
+    // SDL owns the default cursor.
+    defaultCursor = nullptr;
+    if (fallbackTexture) SDL_DestroyTexture(fallbackTexture);
+    fallbackTexture = nullptr;
     currentCursorTexture = nullptr;
   }
 

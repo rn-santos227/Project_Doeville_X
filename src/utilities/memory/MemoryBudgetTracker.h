@@ -4,6 +4,9 @@
 #include "MemorySystem.h"
 
 #include <cstddef>
+#include <functional>
+#include <memory>
+#include <mutex>
 #include <unordered_map>
 
 #include "utilities/logs_manager/LogsManager.h"
@@ -18,12 +21,18 @@ namespace Project::Utilities {
     bool allocate(MemorySystem system, std::size_t bytes);
     void release(MemorySystem system, std::size_t bytes);
     std::size_t getUsage(MemorySystem system) const;
+    using Reservation = std::function<std::shared_ptr<void>(std::size_t)>;
+    Reservation reserver(MemorySystem system) const;
 
 
   private:
     LogsManager& logsManager;
-    std::unordered_map<MemorySystem, std::size_t> budgets;
-    std::unordered_map<MemorySystem, std::size_t> usage;
+    struct State {
+      std::mutex mutex;
+      std::unordered_map<MemorySystem, std::size_t> budgets;
+      std::unordered_map<MemorySystem, std::size_t> usage;
+    };
+    std::shared_ptr<State> state = std::make_shared<State>();
 
     const char* systemName(MemorySystem system) const;
 

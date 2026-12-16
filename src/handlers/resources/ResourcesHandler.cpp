@@ -1,4 +1,8 @@
 #include "ResourcesHandler.h"
+#include <chrono>
+#include <memory>
+#include <stdexcept>
+#include "utilities/exception/CrashReporter.h"
 
 #include "helpers/resource_cleaner/ResourceCleaner.h"
 #include "libraries/constants/Constants.h"
@@ -40,21 +44,68 @@ namespace Project::Handlers {
 
   void ResourcesHandler::cleanup() {
     {
-      std::lock_guard<std::mutex> lock(textureCacheMutex);
-      ResourceCleaner::cleanupMap(textureCache, [](SDL_Texture* texture) {
-        if (texture) {
-          SDL_DestroyTexture(texture);
-        }
-      });
+      std::lock_guard<std::mutex> lock(pendingMutex);
+      if (stopped) return;
+      stopped = true;
     }
+    hotReload.stop();
+    asyncLoader.stop();
+    std::vector<PendingTexture> pending;
+    { std::lock_guard<std::mutex> lock(pendingMutex); pending.swap(pendingTextures); reloads.clear(); }
+    for (auto& request : pending) {
+      try { SDL_FreeSurface(request.surface.get()); }
+      catch (...) { Project::Utilities::CrashReporter::reportException(std::current_exception()); }
+      request.result.set_value(nullptr);
+    }
+    // Cache values borrow from the atlas or fallbackTextures.
+    textureCache.clear();
+    textureAtlas.cleanup();
+    ResourceCleaner::cleanupMap(fallbackTextures, [](SDL_Texture* texture) { SDL_DestroyTexture(texture); });
+  }
 
+  void ResourcesHandler::requireOwnerThread() const {
+    if (std::this_thread::get_id() != ownerThread) throw std::runtime_error("SDL resource operation must run on the engine thread");
+  }
+
+  std::string ResourcesHandler::cacheKey(SDL_Renderer* renderer, const std::string& path) const {
+    return std::to_string(reinterpret_cast<uintptr_t>(renderer)) + ":" + path;
+  }
+
+  SDL_Texture* ResourcesHandler::upload(SDL_Renderer* renderer, const std::string& path, SDL_Surface* raw) {
+    requireOwnerThread();
+    std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)> surface(raw, SDL_FreeSurface);
+    if (!surface) return getFallbackTexture(renderer);
+    std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> texture(
+      SDL_CreateTextureFromSurface(renderer, surface.get()), SDL_DestroyTexture);
+    if (!texture) return getFallbackTexture(renderer);
+    auto* atlas = textureAtlas.addTexture(renderer, texture.get(), surface->w, surface->h, path);
+    return atlas ? atlas : getFallbackTexture(renderer);
+  }
+
+  void ResourcesHandler::processPendingLoads() {
+    requireOwnerThread();
+    std::vector<PendingTexture> ready;
     {
-      std::lock_guard<std::mutex> lock(fallbackMutex);
-      ResourceCleaner::cleanupMap(fallbackTextures, [](SDL_Texture* tex) {
-        if (tex) {
-          SDL_DestroyTexture(tex);
-        }
-      });
+      std::lock_guard<std::mutex> lock(pendingMutex);
+      if (stopped) return;
+      for (auto& reload : reloads) {
+        PendingTexture request{reload.first, reload.second, asyncLoader.loadSurface(reload.second), {}};
+        pendingTextures.push_back(std::move(request));
+      }
+      reloads.clear();
+      for (auto it = pendingTextures.begin(); it != pendingTextures.end();) {
+        if (it->surface.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+          ready.push_back(std::move(*it));
+          it = pendingTextures.erase(it);
+        } else ++it;
+      }
+    }
+    for (auto& request : ready) {
+      try {
+        auto* texture = upload(request.renderer, request.path, request.surface.get());
+        { std::lock_guard<std::mutex> lock(textureCacheMutex); textureCache[cacheKey(request.renderer, request.path)] = texture; }
+        request.result.set_value(texture);
+      } catch (...) { request.result.set_exception(std::current_exception()); }
     }
   }
 
@@ -86,90 +137,28 @@ namespace Project::Handlers {
   }
 
   SDL_Texture* ResourcesHandler::loadTexture(SDL_Renderer* renderer, const std::string& imagePath) {
-    {
-      std::lock_guard<std::mutex> lock(textureCacheMutex);
-      auto it = textureCache.find(imagePath);
-      if (it != textureCache.end()) {
-        return it->second;
-      }
-    }
-
-    auto future = backgroundLoader.streamTexture(renderer, imagePath);
-    SDL_Texture* texture = future.get();
-    if (!texture) {
-      SDL_Texture* fallback = getFallbackTexture(renderer);
-      {
-        std::lock_guard<std::mutex> lock(textureCacheMutex);
-        textureCache[imagePath] = fallback;
-      }
-      return fallback;
-    }
-
-    int texW = 0;
-    int texH = 0;
-    SDL_QueryTexture(texture, nullptr, nullptr, &texW, &texH);
-
-    SDL_Texture* atlasTex = textureAtlas.addTexture(renderer, texture, texW, texH, imagePath);
-    SDL_DestroyTexture(texture);
-    {
-      std::lock_guard<std::mutex> lock(textureCacheMutex);
-      textureCache[imagePath] = atlasTex;
-    }
-    hotReload.watchFile(imagePath, [this, renderer, imagePath]() {
-      auto fut = backgroundLoader.streamTexture(renderer, imagePath);
-      SDL_Texture* tex = fut.get();
-      if (!tex) return;
-      int w = 0, h = 0;
-      SDL_QueryTexture(tex, nullptr, nullptr, &w, &h);
-      SDL_Texture* atlas = textureAtlas.addTexture(renderer, tex, w, h, imagePath);
-      SDL_DestroyTexture(tex);
-      std::lock_guard<std::mutex> lock(textureCacheMutex);
-      textureCache[imagePath] = atlas;
-    });
-    return atlasTex;
+    requireOwnerThread();
+    auto future = loadTextureAsync(renderer, imagePath);
+    while (future.wait_for(std::chrono::milliseconds(1)) != std::future_status::ready) processPendingLoads();
+    return future.get();
   }
 
   std::future<SDL_Texture*> ResourcesHandler::loadTextureAsync(SDL_Renderer* renderer, const std::string& imagePath) {
+    std::promise<SDL_Texture*> result;
+    auto future = result.get_future();
+    std::lock_guard<std::mutex> pendingLock(pendingMutex);
+    if (stopped || !renderer) { result.set_value(nullptr); return future; }
     {
       std::lock_guard<std::mutex> lock(textureCacheMutex);
-      auto it = textureCache.find(imagePath);
-      if (it != textureCache.end()) {
-        std::promise<SDL_Texture*> p;
-        p.set_value(it->second);
-        return p.get_future();
-      }
+      auto it = textureCache.find(cacheKey(renderer, imagePath));
+      if (it != textureCache.end()) { result.set_value(it->second); return future; }
     }
-
-    auto future = backgroundLoader.streamTexture(renderer, imagePath);
-    return std::async(std::launch::async, [this, renderer, imagePath, fut = std::move(future)]() mutable {
-      SDL_Texture* texture = fut.get();
-      if (!texture) {
-        SDL_Texture* fallback = getFallbackTexture(renderer);
-        std::lock_guard<std::mutex> lock(textureCacheMutex);
-        textureCache[imagePath] = fallback;
-        return fallback;
-      }
-      int texW = 0, texH = 0;
-      SDL_QueryTexture(texture, nullptr, nullptr, &texW, &texH);
-      SDL_Texture* atlasTex = textureAtlas.addTexture(renderer, texture, texW, texH, imagePath);
-      SDL_DestroyTexture(texture);
-      {
-        std::lock_guard<std::mutex> lock(textureCacheMutex);
-        textureCache[imagePath] = atlasTex;
-      }
-      hotReload.watchFile(imagePath, [this, renderer, imagePath]() {
-        auto reloadFuture = backgroundLoader.streamTexture(renderer, imagePath);
-        SDL_Texture* tex = reloadFuture.get();
-        if (!tex) return;
-        int w = 0, h = 0;
-        SDL_QueryTexture(tex, nullptr, nullptr, &w, &h);
-        SDL_Texture* atlas = textureAtlas.addTexture(renderer, tex, w, h, imagePath);
-        SDL_DestroyTexture(tex);
-        std::lock_guard<std::mutex> lock(textureCacheMutex);
-        textureCache[imagePath] = atlas;
-      });
-      return atlasTex;
+    pendingTextures.push_back(PendingTexture{renderer, imagePath, asyncLoader.loadSurface(imagePath), std::move(result)});
+    hotReload.watchFile(imagePath, [this, renderer, imagePath] {
+      std::lock_guard<std::mutex> lock(pendingMutex);
+      if (!stopped) reloads.emplace_back(renderer, imagePath);
     });
+    return future;
   }
 
   SDL_Texture* ResourcesHandler::cropImage(SDL_Renderer* renderer, const std::string& imagePath, SDL_Rect cropRect) {

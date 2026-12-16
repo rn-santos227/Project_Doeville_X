@@ -2,7 +2,7 @@
 #define POOL_ALLOCATOR_H
 
 #include <cstddef>
-#include <stack>
+#include <memory>
 #include <vector>
 #include <mutex>
 
@@ -18,8 +18,9 @@ namespace Project::Utilities {
 
   private:
     std::size_t blockSize{0};
-    std::vector<unsigned char> data;
-    std::stack<void*> freeBlocks;
+    std::vector<std::unique_ptr<unsigned char[]>> blocks;
+    std::vector<std::size_t> freeIndices;
+    std::vector<bool> inUse;
     std::mutex mutex;
   };
 }

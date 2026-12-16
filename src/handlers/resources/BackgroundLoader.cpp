@@ -2,6 +2,8 @@
 
 #include <fstream>
 #include <iterator>
+#include <thread>
+#include <stdexcept>
 
 #include "libraries/constants/IndexConstants.h"
 
@@ -19,57 +21,48 @@ namespace Project::Handlers {
   BackgroundLoader::~BackgroundLoader() = default;
 
   std::future<SDL_Texture*> BackgroundLoader::streamTexture(SDL_Renderer* renderer, const std::string& path, int maxDim) {
-    return std::async(std::launch::async, [this, renderer, path, maxDim]() {
-      SDL_Surface* surface = IMG_Load(path.c_str());
-      if (!surface) {
-        logsManager.logError(std::string("Failed to load texture: ") + path + " - " + IMG_GetError());
-        return static_cast<SDL_Texture*>(nullptr);
-      }
-      surface = compress(surface);
-      surface = selectMip(surface, maxDim);
-      SDL_Texture* texture = SDL_CreateTextureFromSurface(renderer, surface);
-      std::size_t mem = surface ? static_cast<std::size_t>(surface->w * surface->h * Project::Libraries::Constants::INDEX_FOUR) : 0u;
-      SDL_FreeSurface(surface);
-      budgetTracker.allocate(MemorySystem::Textures, mem);
-      return texture;
+    const auto owner = std::this_thread::get_id();
+    // Legacy API: get() performs the GPU upload on its calling render thread.
+    return std::async(std::launch::deferred, [renderer, path, maxDim, owner]() {
+      if (owner != std::this_thread::get_id()) throw std::runtime_error("Texture upload must run on the requesting render thread");
+      SDL_Surface* raw = selectMip(compress(IMG_Load(path.c_str())), maxDim);
+      std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)> surface(raw, SDL_FreeSurface);
+      if (!surface) return static_cast<SDL_Texture*>(nullptr);
+      return SDL_CreateTextureFromSurface(renderer, surface.get());
     });
   }
 
   std::future<MeshData> BackgroundLoader::streamMesh(const std::string& path) {
-    return std::async(std::launch::async, [this, path]() {
-      MeshData data;
+    auto reserve = budgetTracker.reserver(MemorySystem::Meshes);
+    const auto limit = pool.getBlockSize();
+    return std::async(std::launch::async, [path, limit, reserve]() {
       std::ifstream file(path, std::ios::binary | std::ios::ate);
-      if (file) {
-        std::streamsize fileSize = file.tellg();
-        file.seekg(0, std::ios::beg);
-        if (fileSize > 0 && static_cast<std::size_t>(fileSize) <= pool.getBlockSize()) {
-          void* block = pool.acquire();
-          if (block && file.read(reinterpret_cast<char*>(block), fileSize)) {
-            data.size = static_cast<std::size_t>(fileSize);
-            data.data.reset(static_cast<unsigned char*>(block), [this](unsigned char* p){ pool.release(p); });
-            budgetTracker.allocate(MemorySystem::Meshes, data.size);
-          } else if (block) {
-            pool.release(block);
-            logsManager.logError("Failed to read mesh: " + path);
-          }
-        } else {
-          logsManager.logError("Mesh too large or empty: " + path);
-        }
-      } else {
-        logsManager.logError("Failed to load mesh: " + path);
-      }
+      if (!file) throw std::runtime_error("Failed to load mesh: " + path);
+      const std::streamsize size = file.tellg();
+      if (size <= 0 || static_cast<std::size_t>(size) > limit) throw std::runtime_error("Mesh too large or empty: " + path);
+      MeshData data;
+      data.size = static_cast<std::size_t>(size);
+      data.reservation = reserve(data.size);
+      data.data = std::shared_ptr<unsigned char>(new unsigned char[data.size],
+        [lease = data.reservation](unsigned char* pointer) { delete[] pointer; });
+      file.seekg(0, std::ios::beg);
+      if (!file.read(reinterpret_cast<char*>(data.data.get()), size)) throw std::runtime_error("Failed to read mesh: " + path);
       return data;
     });
   }
 
   std::future<AudioData> BackgroundLoader::streamAudio(const std::string& path) {
-    return std::async(std::launch::async, [this, path]() {
+    auto reserve = budgetTracker.reserver(MemorySystem::Audio);
+    return std::async(std::launch::async, [path, reserve]() {
       AudioData audio;
-      if (!SDL_LoadWAV(path.c_str(), &audio.spec, &audio.buffer, &audio.length)) {
-        logsManager.logError(std::string("Failed to load audio: ") + path + " - " + SDL_GetError());
-        return audio;
-      }
-      budgetTracker.allocate(MemorySystem::Audio, audio.length);
+      if (!SDL_LoadWAV(path.c_str(), &audio.spec, &audio.buffer, &audio.length))
+        throw std::runtime_error("Failed to load audio: " + path + " - " + SDL_GetError());
+      audio.storage = std::shared_ptr<Uint8>(audio.buffer, SDL_FreeWAV);
+      audio.reservation = reserve(audio.length);
+      // Tie accounting to storage even when callers keep only the storage handle.
+      auto storage = audio.storage;
+      audio.storage = std::shared_ptr<Uint8>(audio.buffer,
+        [storage, lease = audio.reservation](Uint8*) {});
       return audio;
     });
   }

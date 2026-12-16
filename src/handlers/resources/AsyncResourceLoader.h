@@ -39,7 +39,6 @@ namespace Project::Handlers {
     std::queue<Task> tasks;
     std::mutex tasksMutex;
     std::condition_variable cv;
-    std::thread worker;
     std::atomic<bool> running{true};
     std::vector<std::thread> workers;
     

@@ -15,18 +15,14 @@ namespace Project::Watchers {
 
     void subscribe();
     void unsubscribe();
+    void poll(); // Call from the engine thread.
 
   private:
-    void start();
-    void stop();
-    void run();
 
     Project::Utilities::LogsManager& logsManager;
     Project::Services::NetworkService& networkService;
 
-    std::atomic<bool> running{false};
     std::atomic<int> subscriberCount{0};
-    std::thread worker;
   };
 }
 

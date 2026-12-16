@@ -30,7 +30,7 @@ namespace Project::Core {
 
     void init();
     void run();
-    void clean();
+    void clean() noexcept;
 
   private:
     Project::Utilities::LogsManager logsManager;
@@ -49,7 +49,7 @@ namespace Project::Core {
     std::unique_ptr<Project::Handlers::MouseHandler> mouseHandler;
     std::unique_ptr<Project::Handlers::ScreenHandler> screenHandler;
 
-    std::vector<std::pair<Project::Interfaces::Cleanable*, std::string>> cleanupHandlers;
+    bool cleaned = false;
 
     double entityLoadFactor;
     double frameTimeAvg;

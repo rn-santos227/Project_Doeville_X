@@ -1,44 +1,32 @@
 #ifndef THREAD_POOL_H
 #define THREAD_POOL_H
-
-#include "LockFreeQueue.h"
-
-#include <atomic>
 #include <condition_variable>
+#include <exception>
 #include <functional>
 #include <mutex>
+#include <queue>
 #include <thread>
 #include <vector>
-
 #include "utilities/logs_manager/LogsManager.h"
-
 namespace Project::Utilities {
   class ThreadPool {
   public:
-    static ThreadPool &getInstance();
-
-    void setLogger(Project::Utilities::LogsManager* logger);
+    static ThreadPool& getInstance();
+    void setLogger(LogsManager* logger);
     void enqueue(std::function<void()> job);
+    // Drains all jobs, then rethrows the first task failure on the calling thread.
     void wait();
-
   private:
     ThreadPool();
     ~ThreadPool();
-
-    Project::Utilities::LogsManager* logger;
-
     std::vector<std::thread> workers;
-    std::vector<LockFreeQueue<std::function<void()>>> taskQueues;
+    std::queue<std::function<void()>> tasks;
     std::condition_variable cv;
     std::mutex cvMutex;
-    std::atomic<bool> stop;
-    std::atomic<size_t> active;
-    std::atomic<size_t> pending;
-    std::atomic<size_t> nextQueue;
-    std::atomic<size_t> contention;
-
-    void worker(size_t index);
+    bool stop = false;
+    size_t active = 0;
+    std::exception_ptr failure;
+    void worker();
   };
 }
-
 #endif

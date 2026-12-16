@@ -25,6 +25,7 @@ namespace Project::Platform {
   }
 
   bool SDLPlatform::init(const std::string& title, int width, int height, bool fullscreen, bool vsync, bool opengl) {
+    SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1"); // Preserve the engine crash handlers.
     if (logsManager.checkAndLogError(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) < 0, "SDL could not initialize! SDL_Error: " + std::string(SDL_GetError()))) {
       return false;
     }
@@ -55,6 +56,10 @@ namespace Project::Platform {
 
     if (!openGLMode) {
       renderer = SDL_CreateRenderer(window, -1, rendererFlags);
+      if (!renderer) {
+        logsManager.logWarning("Accelerated renderer unavailable; trying software rendering.");
+        renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
+      }
       if (logsManager.checkAndLogError(!renderer, "Renderer could not be created! SDL_Error: " + std::string(SDL_GetError()))) {
         return false;
       }
@@ -91,6 +96,11 @@ namespace Project::Platform {
     if (renderer) {
       SDL_DestroyRenderer(renderer);
       renderer = nullptr;
+    }
+
+    if (glContext) {
+      SDL_GL_DeleteContext(glContext);
+      glContext = nullptr;
     }
 
     if (window)  {

@@ -16,12 +16,6 @@
 
 #include <SDL.h>
 namespace Project::Utilities {
-  struct LogEntry {
-    std::string message;
-    std::ostream* stream;
-    std::ofstream* file;
-  };
-
   class LogsManager {
   public:
     LogsManager();
@@ -45,6 +39,7 @@ namespace Project::Utilities {
     void printConsoleOnly(const std::string& message);
 
   private:
+    std::mutex outputMutex;
     std::ofstream logFile;
     std::ofstream luaLogFile;
     std::string logFilePath;

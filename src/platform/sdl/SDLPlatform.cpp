@@ -1,4 +1,5 @@
 #include "SDLPlatform.h"
+#include <cstring>
 
 #include "libraries/constants/Constants.h"
 
@@ -8,9 +9,7 @@ namespace Project::Platform {
   namespace Constants = Project::Libraries::Constants;
   SDLPlatform::SDLPlatform(LogsManager& logsManager)
     : logsManager(logsManager), rendererAPI(nullptr), 
-      window(nullptr), renderer(nullptr), glContext(nullptr), 
-      exitRequested(false), initialized(false),
-      openGLMode(false), vsyncEnabled(false) {}
+      window(nullptr), renderer(nullptr), exitRequested(false), initialized(false) {}
 
   SDLPlatform::~SDLPlatform() {
     cleanup();
@@ -25,6 +24,7 @@ namespace Project::Platform {
   }
 
   bool SDLPlatform::init(const std::string& title, int width, int height, bool fullscreen, bool vsync, bool opengl) {
+    SDL_SetMainReady();
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1"); // Preserve the engine crash handlers.
     if (logsManager.checkAndLogError(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) < 0, "SDL could not initialize! SDL_Error: " + std::string(SDL_GetError()))) {
       return false;
@@ -35,47 +35,43 @@ namespace Project::Platform {
       windowFlags |= SDL_WINDOW_FULLSCREEN;
     }
 
-    openGLMode = opengl;
-    if (openGLMode) {
-      windowFlags |= SDL_WINDOW_OPENGL;
-    }
-
     window = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, width, height, windowFlags);
     if (logsManager.checkAndLogError(!window, "Window could not be created! SDL_Error: " + std::string(SDL_GetError()))) {
       return false;
     }
 
     std::string mode = fullscreen ? Constants::FULLSCREEN : Constants::WINDOWED;
-    logsManager.logMessage("Window and renderer validated. Mode: " + mode + ", Size: " + std::to_string(width) + "x" + std::to_string(height));
+    logsManager.logMessage("Window created. Mode: " + mode + ", Size: " + std::to_string(width) + "x" + std::to_string(height));
 
-    Uint32 rendererFlags = SDL_RENDERER_ACCELERATED;
-    vsyncEnabled = vsync;
-    if (vsyncEnabled) {
-      rendererFlags |= SDL_RENDERER_PRESENTVSYNC;
+    const Uint32 rendererFlags = SDL_RENDERER_ACCELERATED | (vsync ? SDL_RENDERER_PRESENTVSYNC : 0);
+    if (opengl) {
+      for (int index = 0; index < SDL_GetNumRenderDrivers(); ++index) {
+        SDL_RendererInfo info{};
+        if (SDL_GetRenderDriverInfo(index, &info) == 0 && std::strcmp(info.name, "opengl") == 0) {
+          renderer = SDL_CreateRenderer(window, index, rendererFlags);
+          break;
+        }
+      }
+      if (!renderer) logsManager.logWarning("SDL OpenGL renderer unavailable. Trying the platform default.");
     }
-
-    if (!openGLMode) {
-      renderer = SDL_CreateRenderer(window, -1, rendererFlags);
-      if (!renderer) {
-        logsManager.logWarning("Accelerated renderer unavailable; trying software rendering.");
-        renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
-      }
-      if (logsManager.checkAndLogError(!renderer, "Renderer could not be created! SDL_Error: " + std::string(SDL_GetError()))) {
-        return false;
-      }
-    } else {
-      glContext = SDL_GL_CreateContext(window);
-      if (logsManager.checkAndLogError(!glContext, "OpenGL context could not be created! SDL_Error: " + std::string(SDL_GetError()))) {
-        return false;
-      }
-      SDL_GL_SetSwapInterval(vsyncEnabled ? 1 : 0);
+    if (!renderer) renderer = SDL_CreateRenderer(window, -1, rendererFlags);
+    if (!renderer && vsync) renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);
+    if (!renderer) {
+      logsManager.logWarning("Accelerated renderer unavailable. Trying software rendering.");
+      renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
+    }
+    if (logsManager.checkAndLogError(!renderer, "Renderer could not be created! SDL_Error: " + std::string(SDL_GetError()))) {
+      return false;
     }
 
     if (rendererAPI) {
       rendererAPI->init();
     }
 
-    logsManager.logMessage("Renderer created successfully.");
+    SDL_RendererInfo rendererInfo{};
+    if (SDL_GetRendererInfo(renderer, &rendererInfo) == 0 && rendererInfo.name) {
+      logsManager.logMessage(std::string("SDL renderer: ") + rendererInfo.name);
+    }
     initialized = true;
     return true;
   }
@@ -96,11 +92,6 @@ namespace Project::Platform {
     if (renderer) {
       SDL_DestroyRenderer(renderer);
       renderer = nullptr;
-    }
-
-    if (glContext) {
-      SDL_GL_DeleteContext(glContext);
-      glContext = nullptr;
     }
 
     if (window)  {

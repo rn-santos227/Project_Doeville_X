@@ -3,7 +3,7 @@
 
 #include <memory>
 #include <string>
-#include <SDL2/SDL.h>
+#include <SDL.h>
 
 #include "assets/AssetsManager.h"
 #include "handlers/resources/ResourcesHandler.h"

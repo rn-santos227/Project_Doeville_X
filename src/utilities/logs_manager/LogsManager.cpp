@@ -9,43 +9,11 @@ namespace Project::Utilities {
   namespace Constants = Project::Libraries::Constants;
   namespace Keys = Project::Libraries::Keys;
 
-  static std::queue<LogEntry> logQueue;
-  static std::mutex logMutex;
-  static std::condition_variable logCv;
-  static std::atomic<int> instanceCount{0};
-  static std::atomic<bool> loggingActive{false};
-  static std::thread logThread;
-  static std::mutex startStopMutex;
-
-  static void logWorker() {
-    while (loggingActive || !logQueue.empty()) {
-      std::unique_lock<std::mutex> lock(logMutex);
-      logCv.wait(lock, [] { return !logQueue.empty() || !loggingActive; });
-
-      while (!logQueue.empty()) {
-        LogEntry entry = logQueue.front();
-        logQueue.pop();
-        lock.unlock();
-
-        if (entry.stream) {
-          (*entry.stream) << entry.message;
-          entry.stream->flush();
-        }
-
-        if (entry.file && entry.file->is_open()) {
-          (*entry.file) << entry.message;
-          entry.file->flush();
-        }
-
-        lock.lock();
-      }
-    }
-  }
-
   LogsManager::LogsManager() {
     logFilePath = Constants::DEFAULT_LOG_FILE_PATH;
     luaLogFilePath = Constants::DEFAULT_LUA_LOG_FILE_PATH;
-    std::filesystem::create_directories(Constants::DEFAULT_LOGS_DIRECTORY);
+    std::error_code directoryError;
+    std::filesystem::create_directories(Constants::DEFAULT_LOGS_DIRECTORY, directoryError);
     logFile.open(logFilePath, std::ios_base::app);
     luaLogFile.open(luaLogFilePath, std::ios_base::app);
 
@@ -63,56 +31,14 @@ namespace Project::Utilities {
       }
     }
 
-    bool startThread = false;
-    {
-      std::lock_guard<std::mutex> lock(startStopMutex);
-      instanceCount++;
-      if (instanceCount == 1) {
-        loggingActive = true;
-        startThread = true;
-      }
-    }
-
-    if (startThread) {
-      logThread = std::thread(logWorker);
-    }
   }
 
-  LogsManager::~LogsManager() {
-    loggingActive = false;
-    logCv.notify_all();
-    bool stopThread = false;
-    {
-      std::lock_guard<std::mutex> lock(startStopMutex);
-      if (--instanceCount == 0) {
-        loggingActive = false;
-        stopThread = true;
-        logCv.notify_all();
-      }
-    }
-
-    if (stopThread && logThread.joinable()) {
-      logThread.join();
-    }
-
-    if (logFile.is_open()) {
-      logFile.close();
-    }
-
-    if (luaLogFile.is_open()) {
-      luaLogFile.close();
-    }
-  }
+  LogsManager::~LogsManager() { flushLogs(); }
 
   void LogsManager::enqueueLog(const std::string& message, std::ostream* stream, std::ofstream* file) {
-    {
-      std::lock_guard<std::mutex> lock(logMutex);
-      if (logQueue.size() >= Constants::LOG_QUEUE_MAX_SIZE) {
-        logQueue.pop();
-      }
-      logQueue.push(LogEntry{message, stream, file});
-    }
-    logCv.notify_one();
+    std::lock_guard<std::mutex> lock(outputMutex);
+    if (stream) (*stream) << message;
+    if (file && file->is_open()) (*file) << message;
   }
 
   bool LogsManager::checkAndLogError(bool condition, const std::string& errorMsg) {
@@ -127,7 +53,7 @@ namespace Project::Utilities {
     std::string sanitizedMessage = sanitizePath(message);
     std::string logMessage = Constants::LOG_ERROR + timestamp + " - " + sanitizedMessage + "\n";
     enqueueLog(logMessage, &std::cout, &logFile);
-    showErrorPopup(sanitizedMessage);
+    flushLogs();
   }
 
   void LogsManager::logLuaMessage(const std::string& message) {
@@ -149,7 +75,7 @@ namespace Project::Utilities {
     std::string sanitizedMessage = sanitizePath(message);
     std::string logMessage = Constants::LOG_WARNING + timestamp + " - " + sanitizedMessage + "\n";
     enqueueLog(logMessage, &std::cout, &logFile);
-    showWarningPopup(sanitizedMessage);
+
   }
 
   const std::string& LogsManager::getLogFilePath() const {
@@ -176,28 +102,20 @@ namespace Project::Utilities {
   }
 
   void LogsManager::flushLogs() {
-    std::unique_lock<std::mutex> lock(logMutex);
-    while (!logQueue.empty()) {
-      lock.unlock();
-      std::this_thread::sleep_for(std::chrono::milliseconds(Constants::LOG_FLUSH_WAIT_MS));
-      lock.lock();
-    }
-
-    if (logFile.is_open()) {
-      logFile.flush();
-      logFile.clear();
-    }
-
-    if (luaLogFile.is_open()) {
-      luaLogFile.flush();
-      luaLogFile.clear();
-    }
+    std::lock_guard<std::mutex> lock(outputMutex);
+    if (logFile.is_open()) logFile.flush();
+    if (luaLogFile.is_open()) luaLogFile.flush();
   }
-
 
   std::string LogsManager::getCurrentTimestamp() {
     std::time_t now = std::time(nullptr);
-    std::tm* localTime = std::localtime(&now);
+    std::tm timeStorage{};
+#ifdef _WIN32
+    localtime_s(&timeStorage, &now);
+#else
+    localtime_r(&now, &timeStorage);
+#endif
+    const std::tm* localTime = &timeStorage;
 
     std::ostringstream timestampStream;
     timestampStream << (localTime->tm_year + Constants::TIME_YEAR_OFFSET) << "-"

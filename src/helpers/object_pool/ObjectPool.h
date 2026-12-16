@@ -30,6 +30,7 @@ namespace Project::Helpers {
 
     template <typename... Args>
     std::unique_ptr<T, Deleter> acquire(Args&&... args) {
+      Deleter deleter = [](T* obj) { ObjectPool<T>::getInstance().release(obj); };
       T* mem = nullptr;
       {
         std::lock_guard<std::mutex> lock(poolMutex);
@@ -41,10 +42,9 @@ namespace Project::Helpers {
         }
       }
 
-      new (mem) T(std::forward<Args>(args)...);
-      return std::unique_ptr<T, Deleter>(mem, [](T* obj) {
-        ObjectPool<T>::getInstance().release(obj);
-      });
+      try { new (mem) T(std::forward<Args>(args)...); }
+      catch (...) { std::lock_guard<std::mutex> lock(poolMutex); allocator.deallocate(mem, 1); throw; }
+      return std::unique_ptr<T, Deleter>(mem, std::move(deleter));
     }
 
     template <typename... Args>
@@ -57,7 +57,8 @@ namespace Project::Helpers {
       obj->~T();
       std::lock_guard<std::mutex> lock(poolMutex);
       if (maxSize == 0 || pool.size() < maxSize) {
-        pool.push_back(obj);
+        try { pool.push_back(obj); }
+        catch (...) { allocator.deallocate(obj, 1); }
       } else {
         allocator.deallocate(obj, 1);
       }

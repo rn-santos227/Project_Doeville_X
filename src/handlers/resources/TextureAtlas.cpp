@@ -1,16 +1,21 @@
 #include "TextureAtlas.h"
+#include <algorithm>
 
 #include "libraries/constants/NumericConstants.h"
 
 namespace Project::Handlers {
   namespace Constants = Project::Libraries::Constants;
-  TextureAtlas::~TextureAtlas() {
+  TextureAtlas::~TextureAtlas() { cleanup(); }
+
+  void TextureAtlas::cleanup() {
+    std::lock_guard<std::mutex> lock(mutex);
     for (auto& [renderer, data] : atlases) {
       if (data.texture) {
         SDL_DestroyTexture(data.texture);
         data.texture = nullptr;
       }
     }
+    atlases.clear();
   }
 
   SDL_Texture* TextureAtlas::ensureAtlas(SDL_Renderer* renderer) {
@@ -32,24 +37,30 @@ namespace Project::Handlers {
     if (!atlasTexture) return nullptr;
 
     AtlasData& data = atlases[renderer];
-    if (data.nextX + width > Constants::ATLAS_WIDTH) {
-      data.nextX = 0;
-      data.nextY += data.rowHeight;
-      data.rowHeight = 0;
+    if (width <= 0 || height <= 0 || width > Constants::ATLAS_WIDTH || height > Constants::ATLAS_HEIGHT) return nullptr;
+    auto existing = data.regions.find(key);
+    SDL_Rect dest{};
+    if (existing != data.regions.end()) {
+      // Preserve coordinates held by components during a same-size hot reload.
+      if (existing->second.w != width || existing->second.h != height) return nullptr;
+      dest = existing->second;
+    } else {
+      if (data.nextX + width > Constants::ATLAS_WIDTH) {
+        data.nextX = 0; data.nextY += data.rowHeight; data.rowHeight = 0;
+      }
+      if (data.nextY + height > Constants::ATLAS_HEIGHT) return nullptr;
+      dest = SDL_Rect{data.nextX, data.nextY, width, height};
     }
-    if (data.nextY + height > Constants::ATLAS_HEIGHT) {
-      return nullptr;
+    auto* previousTarget = SDL_GetRenderTarget(renderer);
+    if (SDL_SetRenderTarget(renderer, atlasTexture) != 0) return nullptr;
+    const int copied = SDL_RenderCopy(renderer, source, nullptr, &dest);
+    SDL_SetRenderTarget(renderer, previousTarget);
+    if (copied != 0) return nullptr;
+    if (existing == data.regions.end()) {
+      data.regions[key] = dest;
+      data.nextX += width;
+      data.rowHeight = std::max(data.rowHeight, height);
     }
-
-    SDL_Rect dest{data.nextX, data.nextY, width, height};
-    SDL_SetRenderTarget(renderer, atlasTexture);
-    SDL_RenderCopy(renderer, source, nullptr, &dest);
-    SDL_SetRenderTarget(renderer, nullptr);
-
-    data.regions[key] = dest;
-    data.nextX += width;
-    if (height > data.rowHeight) data.rowHeight = height;
-
     return atlasTexture;
   }
 

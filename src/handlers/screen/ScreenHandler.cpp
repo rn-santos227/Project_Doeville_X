@@ -54,6 +54,7 @@ namespace Project::Handlers {
 
   bool ScreenHandler::init() {
     SDL_Renderer* renderer = platform.getRenderer();
+    if (!renderer) return false;
     componentsFactory.setRenderer(renderer);
     componentsFactory.setKeyHandler(&keyHandler);
     componentsFactory.setMouseHandler(&mouseHandler);

@@ -1,31 +1,79 @@
 #define SDL_MAIN_HANDLED
 #include <cstdlib>
 #include <cstdio>
-#include <cstring>
-#include <iostream>
+#include <exception>
+#include <filesystem>
 #include <memory>
+#include <stdexcept>
+#include <string_view>
 #include <SDL.h>
 #include "core/GameEngine.h"
+#include "libraries/keys/Keys.h"
 #include "utilities/exception/CrashReporter.h"
+#include "utilities/exception/EngineException.h"
+
+namespace {
+  namespace fs = std::filesystem;
+  using Project::Utilities::EngineException;
+  using Project::Utilities::ErrorCategory;
+
+  void selectRuntimeDirectory(const char* requested) {
+    if (requested) {
+      std::error_code error;
+      fs::current_path(fs::path(requested), error);
+      if (error) throw EngineException("Cannot open the requested runtime directory: " + error.message(), ErrorCategory::CONFIG);
+      return;
+    }
+
+    constexpr auto config = Project::Libraries::Keys::CONFIG_FILE;
+    std::error_code error;
+    if (fs::is_regular_file(config, error)) return;
+
+    // SDL resolves the actual executable location even when launched through PATH.
+    std::unique_ptr<char, decltype(&SDL_free)> base(SDL_GetBasePath(), SDL_free);
+    if (base) {
+      const auto bundled = fs::u8path(base.get());
+      if (fs::is_regular_file(bundled / config, error)) fs::current_path(bundled);
+    }
+  }
+}
 
 int main(int argc, char* argv[]) {
   using Project::Utilities::CrashReporter;
-  CrashReporter::install();
+  SDL_SetMainReady();
+
   bool showDialog = true;
-  for (int i = 1; i < argc; ++i) if (std::strcmp(argv[i], "--no-error-dialog") == 0) showDialog = false;
+  bool checkRuntime = false;
+  const char* runtimeDirectory = nullptr;
+  for (int i = 1; i < argc; ++i) {
+    const std::string_view argument(argv[i]);
+    if (argument == "--no-error-dialog") showDialog = false;
+    if (argument == "--check-runtime") checkRuntime = true;
+    if (argument == "--runtime-dir") {
+      if (i + 1 == argc) {
+        std::fprintf(stderr, "--runtime-dir requires a directory\n");
+        return EXIT_FAILURE;
+      }
+      runtimeDirectory = argv[++i];
+    }
+  }
+
   std::unique_ptr<Project::Core::GameEngine> engine;
   try {
+    selectRuntimeDirectory(runtimeDirectory);
+    CrashReporter::install();
     CrashReporter::setPhase("construction");
     engine = std::make_unique<Project::Core::GameEngine>();
     engine->init();
-    engine->run();
+    if (!checkRuntime) engine->run();
     engine->clean();
-    if (CrashReporter::hasErrors()) throw std::runtime_error("An engine worker or shutdown operation failed; see diagnostic report");
+    if (CrashReporter::hasErrors()) throw std::runtime_error("An engine worker or shutdown operation failed. See the diagnostic report.");
     return EXIT_SUCCESS;
   } catch (...) {
+    CrashReporter::install();
     CrashReporter::reportException(std::current_exception());
     engine.reset();
-    const char* destination = *CrashReporter::reportPath() ? CrashReporter::reportPath() : "unavailable; see standard error";
+    const char* destination = *CrashReporter::reportPath() ? CrashReporter::reportPath() : "unavailable, see standard error";
     std::fprintf(stderr, "Engine failed. Diagnostic report: %s\n", destination);
     if (showDialog) {
       char message[2300];

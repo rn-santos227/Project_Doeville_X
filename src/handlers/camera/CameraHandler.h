@@ -3,7 +3,7 @@
 
 #include "CameraType.h"
 
-#include <SDL2/SDL.h>
+#include <SDL.h>
 
 #include "libraries/constants/FloatConstants.h"
 

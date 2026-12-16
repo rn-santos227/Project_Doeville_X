@@ -122,7 +122,7 @@ class Builder:
         is_lua = os.path.exists(os.path.join(self.source_dir, "src", "luaconf.h"))
 
         if is_lua:
-          target = "mingw" if self._is_windows() else "linux"
+          target = "mingw" if self._is_windows() else {"darwin": "macosx", "linux": "linux"}.get(sys.platform, "posix")
           subprocess.run([make_cmd, target], cwd=self.source_dir, check=True, env=env)
           install_path = install_prefix
           if self._is_msys_make(make_cmd):

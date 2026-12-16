@@ -112,28 +112,25 @@ namespace Project::Handlers {
   std::string ResourcesHandler::getResourcePath(const std::string& relativePath) {
     namespace fs = std::filesystem;
 
-    if (relativePath.empty() || relativePath[0] == '/' || relativePath.find("..") != std::string::npos) {
+    const auto requested = fs::u8path(relativePath);
+    if (requested.empty() || requested.has_root_path()) {
       logsManager.logError("Invalid resource path: " + relativePath);
-      return "";
+      return {};
     }
 
-    std::string basePath = getBasePath();
-    if (!basePath.empty() && basePath.back() == '\\') {
-      basePath.pop_back();
-    }
-
-    fs::path resourceDir = fs::weakly_canonical(fs::path(basePath) / Constants::DEFAULT_RESOURCES_FOLDER);
-    fs::path absPath = fs::weakly_canonical(fs::path(basePath) / relativePath);
-
-    std::string resStr = resourceDir.string();
-    std::string absStr = absPath.string();
-
-    if (absStr.rfind(resStr, 0) != 0) {
+    std::error_code error;
+    const auto base = fs::current_path(error);
+    if (error) return {};
+    const auto resourceDir = fs::weakly_canonical(base / Constants::DEFAULT_RESOURCES_FOLDER, error);
+    if (error) return {};
+    const auto absolutePath = fs::weakly_canonical(base / requested, error);
+    if (error) return {};
+    const auto withinResources = absolutePath.lexically_relative(resourceDir);
+    if (withinResources.empty() || *withinResources.begin() == "..") {
       logsManager.logError("Resource path outside resources directory: " + relativePath);
-      return "";
+      return {};
     }
-
-    return absStr;
+    return absolutePath.u8string();
   }
 
   SDL_Texture* ResourcesHandler::loadTexture(SDL_Renderer* renderer, const std::string& imagePath) {
@@ -263,10 +260,4 @@ namespace Project::Handlers {
     return texture;
   }
 
-  std::string ResourcesHandler::getBasePath() {
-    char* basePath = SDL_GetBasePath();
-    std::string path = basePath ? basePath : Constants::EMPTY_STRING;
-    SDL_free(basePath);
-    return path;
-  }
 }

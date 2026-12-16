@@ -12,6 +12,7 @@ namespace Project::Handlers {
   public:
     TextureAtlas() = default;
     ~TextureAtlas();
+    void cleanup();
 
     SDL_Texture* addTexture(SDL_Renderer* renderer, SDL_Texture* source, int width, int height, const std::string& key);
     SDL_Rect getRegion(SDL_Renderer* renderer, const std::string& key) const;

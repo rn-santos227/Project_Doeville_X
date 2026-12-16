@@ -76,7 +76,6 @@ namespace Project::Handlers {
     std::string cacheKey(SDL_Renderer* renderer, const std::string& path) const;
     SDL_Texture* upload(SDL_Renderer* renderer, const std::string& path, SDL_Surface* surface);
     SDL_Texture* getFallbackTexture(SDL_Renderer* renderer);
-    std::string getBasePath();
   };
 }
 

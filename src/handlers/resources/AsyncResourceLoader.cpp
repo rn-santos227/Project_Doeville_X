@@ -1,9 +1,14 @@
 #include "AsyncResourceLoader.h"
 
 #include <algorithm>
+#include <limits>
+#include <memory>
+#include <stdexcept>
 
 #include "utilities/memory/MemoryMappedFile.h"
 #include "utilities/compression/CompressionUtils.h"
+#include "utilities/texture/TextureUtils.h"
+#include "libraries/constants/NumericConstants.h"
 
 namespace Project::Handlers {
   using Project::Utilities::LogsManager;
@@ -11,10 +16,11 @@ namespace Project::Handlers {
 
   AsyncResourceLoader::AsyncResourceLoader(LogsManager& logsManager, PoolAllocator& pool)
     : logsManager(logsManager), pool(pool) {
-    threadCount = std::max(1u, std::thread::hardware_concurrency());
-    for (size_t i = 0; i < threadCount; ++i) {
-      workers.emplace_back(&AsyncResourceLoader::workerLoop, this);
-    }
+    threadCount = std::clamp(std::thread::hardware_concurrency(), 1u, 4u);
+    workers.reserve(threadCount);
+    try {
+      for (size_t i = 0; i < threadCount; ++i) workers.emplace_back(&AsyncResourceLoader::workerLoop, this);
+    } catch (...) { stop(); throw; }
   }
 
   AsyncResourceLoader::~AsyncResourceLoader() {
@@ -27,6 +33,7 @@ namespace Project::Handlers {
     std::future<SDL_Surface*> fut = task.promise.get_future();
     {
       std::lock_guard<std::mutex> lock(tasksMutex);
+      if (!running) { task.promise.set_value(nullptr); return fut; }
       tasks.push(std::move(task));
     }
     cv.notify_one();
@@ -34,7 +41,7 @@ namespace Project::Handlers {
   }
 
   void AsyncResourceLoader::stop() {
-    running = false;
+    { std::lock_guard<std::mutex> lock(tasksMutex); running = false; }
     cv.notify_all();
     for (auto& w : workers) {
       if (w.joinable()) {
@@ -59,30 +66,32 @@ namespace Project::Handlers {
     const unsigned char* data = mmf.data();
     size_t size = mmf.size();
     SDL_Surface* surface = nullptr;
+    if (size > static_cast<size_t>(std::numeric_limits<int>::max())) throw std::runtime_error("Image exceeds SDL input size limit");
     if (path.size() > 3 && path.substr(path.size() - 3) == ".gz") {
       void* block = pool.acquire();
       if (!block) {
         logsManager.logError("Failed to acquire buffer block for: " + path);
         return nullptr;
       }
+      const auto release = [this](void* pointer) { pool.release(pointer); };
+      std::unique_ptr<void, decltype(release)> buffer(block, release);
       size_t outSize = 0;
       if (!Project::Utilities::CompressionUtils::decompressTo(data, size, static_cast<unsigned char*>(block), pool.getBlockSize(), outSize)) {
         logsManager.logError("Failed to decompress: " + path);
-        pool.release(block);
         return nullptr;
       }
       SDL_RWops* rw = SDL_RWFromConstMem(block, static_cast<int>(outSize));
       surface = IMG_Load_RW(rw, 1);
-      pool.release(block);
     } else {
       SDL_RWops* rw = SDL_RWFromConstMem(data, static_cast<int>(size));
       surface = IMG_Load_RW(rw, 1);
     }
-    return surface;
+    return Project::Utilities::TextureUtils::selectMip(
+      Project::Utilities::TextureUtils::compress(surface), Project::Libraries::Constants::DEFAULT_MAX_DIM);
   }
 
   void AsyncResourceLoader::workerLoop() {
-    while (running) {
+    while (true) {
       Task task;
       {
         std::unique_lock<std::mutex> lock(tasksMutex);
@@ -93,13 +102,11 @@ namespace Project::Handlers {
         task = std::move(tasks.front());
         tasks.pop();
       }
-      SDL_Surface* surface = loadFromFile(task.path);
-      if (logsManager.checkAndLogError(!surface, "Failed to load image: " + task.path + " - " + IMG_GetError())) {
-        task.promise.set_value(nullptr);
-      } else {
-        task.promise.set_value(surface);
-        logsManager.logMessage("Loaded image: " + task.path);
-      }
+      try {
+        std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)> surface(loadFromFile(task.path), SDL_FreeSurface);
+        task.promise.set_value(surface.get());
+        surface.release();
+      } catch (...) { task.promise.set_exception(std::current_exception()); }
     }
   }
 }

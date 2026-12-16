@@ -24,7 +24,7 @@ namespace Project::Utilities {
       logsManager(logsManager),
       persistentBytecodeCache(Constants::LUA_BYTECODE_CACHE_FILE) {
     if (logsManager.checkAndLogError(!luaState, "Failed to create Lua state")) {
-      return;
+      throw std::bad_alloc();
     }
     initializeSafeState(luaState);
     registerFunction(Project::Libraries::Keys::LUA_FUNC_FAST_DISTANCE, luaFastDistance);

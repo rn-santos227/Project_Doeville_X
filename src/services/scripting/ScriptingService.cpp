@@ -1,5 +1,6 @@
 #include "ScriptingService.h"
 #include "ScriptingCategoryResolver.h"
+#include "utilities/exception/EngineException.h"
 
 #include <lua.hpp>
 #include <vector>
@@ -188,9 +189,6 @@ namespace Project::Services {
 
   void ScriptingService::handleLuaFailure() {
     logsManager.flushLogs();
-    SDL_Event quitEvent{};
-    quitEvent.type = SDL_QUIT;
-    SDL_PushEvent(&quitEvent);
-    platform.requestExit();
+    throw Project::Utilities::EngineException("Lua script validation failed; see lua_logs.txt and logs.txt", Project::Utilities::ErrorCategory::SCRIPTING);
   }
 }

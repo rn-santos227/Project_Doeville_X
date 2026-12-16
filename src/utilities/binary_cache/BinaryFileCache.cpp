@@ -12,7 +12,9 @@ namespace Project::Utilities {
   namespace fs = std::filesystem;
 
   BinaryFileCache::BinaryFileCache(const std::string& filePath) : cacheFilePath(filePath) {
-    fs::create_directories(fs::path(cacheFilePath).parent_path());
+    std::error_code error;
+    const auto parent = fs::path(cacheFilePath).parent_path();
+    if (!parent.empty()) fs::create_directories(parent, error);
     load();
   }
 
@@ -102,7 +104,8 @@ namespace Project::Utilities {
   }
 
   long long BinaryFileCache::getTimestamp(const std::string& path) {
-    if (!fs::exists(path)) return 0;
-    return toSeconds(fs::last_write_time(path));
+    std::error_code error;
+    const auto timestamp = fs::last_write_time(path, error);
+    return error ? 0 : toSeconds(timestamp);
   }
 }

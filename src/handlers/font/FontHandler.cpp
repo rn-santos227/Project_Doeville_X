@@ -29,6 +29,8 @@ namespace Project::Handlers {
       }
     }
 
+    auto existing = fonts.find(fontId);
+    if (existing != fonts.end()) TTF_CloseFont(existing->second);
     fonts[fontId] = font;
     return true;
   }
@@ -79,11 +81,6 @@ namespace Project::Handlers {
   }
 
   SDL_Texture* FontHandler::getFallbackTexture(SDL_Renderer* renderer) {
-    auto it = fallbackTextures.find(renderer);
-    if (it != fallbackTextures.end()) {
-      return it->second;
-    }
-
     SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, Constants::INDEX_TWO, Constants::INDEX_TWO, Constants::BIT_32, SDL_PIXELFORMAT_RGBA32);
     if (!surface) {
       logsManager.logError(std::string("Failed to create fallback surface: ") + SDL_GetError());
@@ -105,7 +102,7 @@ namespace Project::Handlers {
       return nullptr;
     }
 
-    fallbackTextures[renderer] = texture;
+    // renderText transfers ownership to its caller, including fallback textures.
     return texture;
   }
 }

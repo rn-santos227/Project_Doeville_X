@@ -9,7 +9,7 @@
 #include <fstream>
 #include <string>
 
-#include <SDL2/SDL.h>
+#include <SDL.h>
 
 #include "assets/AssetsManager.h"
 #include "factories/asset/AssetsFactory.h"

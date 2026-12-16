@@ -5,6 +5,7 @@
 
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 
 #include <SDL.h>
 #include <SDL_image.h>
@@ -35,6 +36,8 @@ namespace Project::Handlers {
     std::unordered_map<std::string, SDL_Cursor*> cursorCache;
     std::unordered_map<std::string, SDL_Texture*> textureCache;
     
+    std::unordered_set<SDL_Cursor*> ownedCursors;
+    std::unordered_set<SDL_Texture*> ownedTextures;
     CursorState currentState = CursorState::DEFAULT;
     Project::Utilities::LogsManager& logsManager;
 

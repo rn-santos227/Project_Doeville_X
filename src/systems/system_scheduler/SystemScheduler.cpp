@@ -49,14 +49,10 @@ namespace Project::Systems {
 
   void SystemScheduler::update(float deltaTime) {
     resolveOrder();
-    auto& pool = Project::Utilities::ThreadPool::getInstance();
-    
+    // Systems invoke Lua and SDL and share entity state. Keep them on the engine
+    // thread; the shipped dependency chain has no independent work to parallelize.
     for (auto& layer : layers) {
-      for (auto* sys : layer) {
-        if (!sys) continue;
-        pool.enqueue([sys, deltaTime]() { sys->update(deltaTime); });
-      }
-      pool.wait();
+      for (auto* system : layer) if (system) system->update(deltaTime);
     }
   }
 }

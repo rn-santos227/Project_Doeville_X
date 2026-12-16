@@ -83,7 +83,7 @@ namespace Project::Handlers {
 
       case PlaybackMode::REVERSE:
         looping = true;
-        currentFrameIndex = frames.size() - 1;
+        currentFrameIndex = frames.empty() ? 0 : frames.size() - 1;
         break;
 
       default:
@@ -117,6 +117,8 @@ namespace Project::Handlers {
   void Animation::update(Uint32 deltaTime) {
     if (!playing || frames.empty() || finished) return;
     
+    if (currentFrameIndex >= frames.size()) currentFrameIndex = 0;
+    if (frames.size() == 1) { if (playbackMode == PlaybackMode::ONCE) finished = true; return; }
     elapsedTime += deltaTime;
     if (elapsedTime >= frames[currentFrameIndex].duration) {
       elapsedTime = 0;
@@ -157,7 +159,7 @@ namespace Project::Handlers {
             currentFrameIndex--;
           } else {
             if (looping) {
-              currentFrameIndex = frames.size() - 1;
+              currentFrameIndex = frames.empty() ? 0 : frames.size() - 1;
             } else {
               finished = true;
             }
@@ -170,6 +172,7 @@ namespace Project::Handlers {
   SDL_Texture* Animation::getCurrentFrameTexture() {
     if (frames.empty()) return nullptr;
     
+    if (currentFrameIndex >= frames.size()) currentFrameIndex = 0;
     AnimationFrame& frame = frames[currentFrameIndex];
     if (!frame.texture && frame.future.valid() &&
         frame.future.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {

@@ -123,6 +123,7 @@ The existing Python tooling suite has nine tests; the physics suite has 34.
 This toolchain cannot link AddressSanitizer/UndefinedBehaviorSanitizer: its linker
 reports missing -lasan and -lubsan. The asan mode includes both sanitizers for a
 supporting toolchain, but sanitizer-based leak/undefined-behavior validation was
-not performed here. Linux/POSIX signal handling and graphical-driver performance
-were not validated by these Windows headless tests. This review and its
-regressions do not establish that every engine path is free of defects.
+not performed in the original Windows audit. The cross-platform follow-up ran
+all three CTest suites on Windows and Ubuntu under WSL, including POSIX signal
+reporting on Linux. The macOS CI jobs cover Apple Silicon and Intel. Native macOS
+execution and graphical driver performance remain unverified locally.

@@ -1,10 +1,72 @@
 # Running Project Doeville X
 
-This guide explains how to build and run the SDL2 and Lua game engine, including
-the sample game shipped with the project. The Windows instructions match the
-toolchain used to build this checkout.
+This guide covers native Windows, Linux, and macOS builds and the bundled sample game.
 
-## Quick start on Windows
+## Native build with CMake
+
+Use CMake 3.20 or newer, a C++17 compiler, Ninja, and Python 3 for the test suite.
+Install SDL2, SDL2_image, SDL2_ttf, Lua 5.4 or newer, and zlib for the same target
+architecture as the compiler.
+
+**Windows (MSYS2 UCRT64).** Run the following in the UCRT64 shell. Keep that
+shell's toolchain on PATH when running the executable so Windows can load its
+DLLs. An existing MINGW64 installation also works with matching MINGW64 packages
+and a separate build directory. [MSYS2 SDL2 package](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-SDL2?repo=ucrt64)
+
+```sh
+pacman -S --needed mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,python,SDL2,SDL2_image,SDL2_ttf,lua,zlib}
+```
+
+**Linux (Ubuntu 24.04).** Use the distro compiler and development libraries.
+
+```sh
+sudo apt-get install build-essential cmake ninja-build pkg-config python3 \
+  libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev liblua5.4-dev zlib1g-dev
+```
+
+**macOS (Apple Silicon or Intel).** Use Xcode Command Line Tools and Homebrew
+for the architecture of the current shell. The SDK provides zlib. Homebrew's
+SDL2 image and font libraries use the SDL2 compatibility layer.
+[SDL2_image formula](https://formulae.brew.sh/formula/sdl2_image) · [SDL2_ttf formula](https://formulae.brew.sh/formula/sdl2_ttf.html)
+
+```sh
+xcode-select --install
+brew install cmake ninja pkgconf sdl2-compat sdl2_image sdl2_ttf lua
+```
+
+Configure, build, and test from the project root on any of the three platforms.
+
+```sh
+cmake -S . -B build/desktop -G Ninja
+cmake --build build/desktop --parallel 4
+ctest --test-dir build/desktop --output-on-failure
+```
+
+Launch `build/desktop/bin/RelWithDebInfo/project_doeville_x` (add `.exe` on
+Windows). The default CMake configuration is an optimized build with debug
+symbols. Use `-DCMAKE_BUILD_TYPE=Debug` and launch from the `bin/Debug` output for
+a debug build. The build stages `config.ini`, `scripts/`, and `resources/` beside
+the executable.
+
+If you already installed the pinned SDL and Lua packages with `package.py`, add
+`-DDOEVILLE_LOCAL_DEPS=ON` when configuring. Use a separate CMake build directory
+for each toolchain or dependency mode. Set `-DBUILD_TESTING=OFF` for an engine-only
+build. The existing Make targets are listed below.
+
+## Runtime directory
+
+The launcher uses `--runtime-dir <directory>` when supplied. Otherwise it uses
+the working directory if it has `config.ini`, then looks beside the executable.
+Relative configuration, scripts, resources, caches, and diagnostics use the
+selected directory. Use a writable directory for caches and logs.
+
+For a startup check that loads the game and exits, pass `--check-runtime`.
+Set `SDL_VIDEODRIVER=dummy` for a headless check and use `--no-error-dialog` for
+unattended execution. CTest runs tooling, physics, launch, and crash-report
+regressions. The [CI workflow](../.github/workflows/engine.yml) defines the same
+checks for Windows, Ubuntu, and both macOS architectures.
+
+## Windows quick start with Make
 
 Open PowerShell with your compiler, GNU Make, and Python available on `PATH`.
 Run these commands from the project root:
@@ -25,9 +87,8 @@ A successful build creates `bin/project_doeville_x.exe` and copies the runtime
 files into `bin/`. The engine opens the main menu; click **Start Game** or press
 **Enter** to enter the sample game.
 
-**Launch from inside `bin/`.** Configuration, scripts, fonts, and other resources
-use paths relative to the current working directory. Launching the executable
-from the project root can cause missing configuration or resource errors.
+Launching from `bin/` uses its staged runtime files. If you launch from the
+project root, the root configuration and resources take precedence.
 
 ## Required tools
 
@@ -42,7 +103,7 @@ from the project root can cause missing configuration or resource errors.
 | A graphical desktop and display driver | Open the SDL window and renderer |
 
 The Python helpers use the standard library; no `pip install` step is required.
-The Makefile uses GCC flags and does not provide an MSVC build configuration.
+The Makefile uses GCC-compatible flags. The Windows build uses MinGW.
 
 Check that the tools are available:
 
@@ -170,24 +231,6 @@ To select a different Python executable available on `PATH`:
 make -j4 PYTHON=python3
 ```
 
-### Linux command syntax
-
-With GCC, GNU Make, Python 3, CMake, curl, zlib development files, and the SDL
-libraries' native build prerequisites installed, use:
-
-```sh
-cd /path/to/project_doeville_x
-python3 -B package_check.py --fail-on-missing
-# If dependencies are missing, run: python3 -B package.py
-make -j4
-cd bin
-./project_doeville_x
-```
-
-Non-Windows executables have no `.exe` suffix. Linux builds were not validated in
-this Windows workspace. This guide does not cover macOS setup; the current
-dependency helper selects Lua's `linux` target for every non-Windows system.
-
 ## Sample game controls
 
 These bindings are defined in the shipped Lua scripts and engine input handler.
@@ -220,7 +263,7 @@ Edit the project root's [config.ini](../config.ini). Useful settings include:
 | `[Window] width` / `height` | `1280` / `720` | Window dimensions |
 | `[Window] fullscreen` | `false` | Fullscreen mode |
 | `[Window] max_fps` | `60` | Frame-rate cap |
-| `[Video] opengl` | `false` | OpenGL mode selection |
+| `[Video] opengl` | `false` | Prefer the SDL OpenGL backend with fallback to the platform default |
 | `[Video] vsync` | `false` | Vertical synchronization |
 | `[Game] initial_state` | `MainMenuState` | Initial Lua game state |
 | `[Font] default_path` | `resources/fonts/system.ttf` | Default font resource |
@@ -248,7 +291,7 @@ C++ source and header changes require a build with `make` or the chosen mode tar
 | CMake cannot find a build program or compiler | Ensure the selected toolchain, CMake, and a compatible Make utility are available in the same shell. |
 | Linker reports `cannot find -lz` | Install zlib development files for the active compiler environment. |
 | Windows reports a missing DLL | Launch from `bin/` with the toolchain directory on `PATH`; `make copy_runtime` refreshes the locally installed dependency DLLs. |
-| `config.ini`, fonts, or scripts cannot be found | Confirm the working directory is `bin/` and refresh runtime files with `make copy_runtime`. |
+| `config.ini`, fonts, or scripts cannot be found | Check the selected runtime directory and rebuild to refresh staged files. |
 | Configuration or script edits have no effect | Refresh `bin/` from the source copies and restart the engine. |
 | SDL window or renderer initialization fails | Use a graphical desktop, inspect the engine log, and start with the shipped `opengl = false` and `vsync = false` settings. |
 | Build errors appear after changing toolchains | Rebuild native dependencies with the chosen compiler and use `make clean` before rebuilding the engine. |
@@ -263,8 +306,7 @@ Read these files when startup fails or a Lua script reports an error.
 ## Crash reports
 
 Startup and runtime failures return a nonzero exit status. Diagnostic reports are
-written to `resources/logs/crashes/` relative to the working directory (normally
-`bin/resources/logs/crashes/`). Windows native faults also attempt a same-name
+written to `resources/logs/crashes/` under the selected runtime directory. Windows native faults also attempt a same-name
 `.dmp` file. Keep the matching executable and symbols with a report.
 
 Use `--no-error-dialog` to suppress the final dialog in an unattended run.

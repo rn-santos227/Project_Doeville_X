@@ -78,14 +78,8 @@ namespace Project::Core {
     maxFPS = std::clamp(maxFPS, 1.0, 1000.0);
     bool isFullscreen = configReader.getBoolValue(Keys::WINDOW_SECTION, Keys::WINDOW_FULLSCREEN, false);
     
-    bool opengl = configReader.getBoolValue(Keys::VIDEO_SECTION, Keys::VIDEO_OPENGL, true);
+    bool opengl = configReader.getBoolValue(Keys::VIDEO_SECTION, Keys::VIDEO_OPENGL, false);
     bool vsync = configReader.getBoolValue(Keys::VIDEO_SECTION, Keys::VIDEO_VSYNC, true);
-
-    // if (opengl) {
-    //   platform->setRendererAPI(std::make_unique<Project::Platform::OpenGLRenderer>());
-    // } else {
-    //   platform->setRendererAPI(std::make_unique<Project::Platform::VulkanRenderer>());
-    // }
 
     if (!platform->init(title, screenWidth, screenHeight, isFullscreen, vsync, opengl)) {
       logsManager.logError("Failed to initialize SDL platform.");

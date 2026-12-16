@@ -22,6 +22,9 @@ namespace Project::Systems {
 
   void RenderSystem::remove(GraphicsComponent* component) {
     components.erase(std::remove(components.begin(), components.end(), component), components.end());
+    for (auto& buffer : commandBuffers) {
+      buffer.erase(std::remove(buffer.begin(), buffer.end(), component), buffer.end());
+    }
   }
 
   void RenderSystem::update(float deltaTime) {
@@ -32,7 +35,6 @@ namespace Project::Systems {
   }
 
   void RenderSystem::render() {
-    auto& pool = Project::Utilities::ThreadPool::getInstance();
     if (firstFrame) {
       prepareCommandBuffer(commandBuffers[readIndex]);
       firstFrame = false;
@@ -43,8 +45,6 @@ namespace Project::Systems {
       drawBuffer(commandBuffers[readIndex]);
     }
 
-    pool.enqueue([](){ GPU_PROFILE_SCOPE(Constants::POST_PROCESS_SCOPE); });
-    pool.enqueue([](){ GPU_PROFILE_SCOPE(Constants::PARTICLE_SCOPE); });
 
     prepareCommandBuffer(commandBuffers[writeIndex]);
     std::swap(readIndex, writeIndex);

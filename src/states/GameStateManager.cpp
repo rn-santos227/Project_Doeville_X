@@ -202,7 +202,9 @@ namespace Project::States {
     }
 
     stateManager.getObjects().clear();
-    cleanupCache();
+    cacheMap.clear();
+    stateCache.clear();
+    if (globalEntitiesManager) globalEntitiesManager->reset();
   }
 
   void GameStateManager::cleanupCache() {

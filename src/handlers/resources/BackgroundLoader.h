@@ -19,12 +19,15 @@ namespace Project::Handlers {
   struct MeshData {
     std::shared_ptr<unsigned char> data{nullptr};
     std::size_t size{0};
+    std::shared_ptr<void> reservation;
   };
 
   struct AudioData {
     SDL_AudioSpec spec{};
     Uint8* buffer{nullptr};
     Uint32 length{0};
+    std::shared_ptr<Uint8> storage;
+    std::shared_ptr<void> reservation;
   };
 
   class BackgroundLoader {

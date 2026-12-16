@@ -31,6 +31,7 @@ namespace Project::Handlers {
     ~ResourcesHandler();
 
     void cleanup() override;
+    void processPendingLoads(); // Engine thread: GPU uploads and hot reloads.
 
     std::string getResourcePath(const std::string& relativePath);
     
@@ -60,6 +61,20 @@ namespace Project::Handlers {
     std::mutex fallbackMutex;
     std::mutex textureCacheMutex;
     
+    struct PendingTexture {
+      SDL_Renderer* renderer;
+      std::string path;
+      std::future<SDL_Surface*> surface;
+      std::promise<SDL_Texture*> result;
+    };
+    std::vector<PendingTexture> pendingTextures;
+    std::vector<std::pair<SDL_Renderer*, std::string>> reloads;
+    std::mutex pendingMutex;
+    bool stopped = false;
+    const std::thread::id ownerThread = std::this_thread::get_id();
+    void requireOwnerThread() const;
+    std::string cacheKey(SDL_Renderer* renderer, const std::string& path) const;
+    SDL_Texture* upload(SDL_Renderer* renderer, const std::string& path, SDL_Surface* surface);
     SDL_Texture* getFallbackTexture(SDL_Renderer* renderer);
     std::string getBasePath();
   };

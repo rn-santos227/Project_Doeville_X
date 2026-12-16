@@ -6,41 +6,20 @@ are defined in Lua, with presentation styles in CSS.
 See [Engine reliability and crash reporting](docs/ENGINE_RELIABILITY.md) for the
 review findings, resource ownership contracts, diagnostics, and regression tests.
 
-See [Running the engine](docs/RUNNING.md) for setup instructions, Windows run
-commands, sample game controls, and troubleshooting.
-
-## Requirements
-
-- A C++17 compiler compatible with GCC build flags.
-- GNU Make, Python 3, curl, and CMake.
-- On Windows, a MinGW/MSYS2 toolchain with its executables on PATH.
-- SDL2, SDL2_image, SDL2_ttf, Lua, and zlib. The SDL and Lua versions and download
-  checksums are declared in packages.json; zlib must be provided by the toolchain.
-
-## Build and run
-
-Run commands from the project root:
+The engine builds on Windows, Linux, and macOS with CMake. Install the native
+SDL2, Lua, and zlib dependencies for your system, then build and test:
 
 ```sh
-python package.py
-python package_check.py --fail-on-missing
-make -j4
-cd bin
-./project_doeville_x
+cmake -S . -B build/desktop -G Ninja
+cmake --build build/desktop --parallel 4
+ctest --test-dir build/desktop --output-on-failure
 ```
 
-Use python3 on systems where Python 3 is available under that name. The Makefile
-uses python on Windows and python3 elsewhere; override it with PYTHON if needed.
+The executable and runtime data are under `build/desktop/bin/RelWithDebInfo/`.
+See [Running the engine](docs/RUNNING.md) for platform setup, launch options,
+and sample game controls.
 
-Dependencies are downloaded and installed into lib/. A regular make invocation
-checks the local installation and runs package.py when a dependency is missing.
-Dependency installation returns a nonzero exit code if processing fails.
-
-On Windows, the executable is project_doeville_x.exe. Run it from bin/ so the
-relative paths in config.ini resolve correctly. The build copies configuration,
-resources, scripts, and locally installed dependency DLLs into bin/.
-
-## Build targets
+## Existing Make targets
 
 | Command | Output in bin/ |
 | --- | --- |
@@ -83,4 +62,4 @@ movement settings, and body types.
 | lib/, build/, bin/, cache/ | Local dependencies and generated data |
 
 Edit the Lua files under scripts/, styles under resources/style/, and settings
-in config.ini. Rebuilding refreshes the runtime copies in bin/.
+in config.ini. Rebuilding refreshes the staged runtime files.

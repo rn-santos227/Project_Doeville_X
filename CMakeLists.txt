@@ -1,0 +1,112 @@
+cmake_minimum_required(VERSION 3.20)
+project(ProjectDoevilleX LANGUAGES CXX)
+
+include(CTest)
+option(DOEVILLE_LOCAL_DEPS "Use SDL and Lua installed under lib/ by package.py" OFF)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Build type" FORCE)
+endif()
+
+find_package(Threads REQUIRED)
+find_package(ZLIB REQUIRED)
+add_library(doeville_dependencies INTERFACE)
+target_link_libraries(doeville_dependencies INTERFACE Threads::Threads ZLIB::ZLIB)
+
+if(DOEVILLE_LOCAL_DEPS)
+  foreach(dependency IN ITEMS SDL2_image SDL2_ttf SDL2 Lua)
+    set(prefix "${PROJECT_SOURCE_DIR}/lib/${dependency}_build")
+    if(dependency STREQUAL "Lua")
+      set(header lua.hpp)
+      set(library lua)
+    elseif(dependency STREQUAL "SDL2")
+      set(header SDL.h)
+      set(library SDL2)
+    elseif(dependency STREQUAL "SDL2_image")
+      set(header SDL_image.h)
+      set(library SDL2_image)
+    else()
+      set(header SDL_ttf.h)
+      set(library SDL2_ttf)
+    endif()
+    find_path(${dependency}_headers NAMES ${header}
+      PATHS "${prefix}/include" "${prefix}/include/SDL2" NO_DEFAULT_PATH REQUIRED)
+    find_library(${dependency}_library NAMES ${library} PATHS "${prefix}/lib"
+      NO_DEFAULT_PATH REQUIRED)
+    target_include_directories(doeville_dependencies SYSTEM INTERFACE "${${dependency}_headers}")
+    target_link_libraries(doeville_dependencies INTERFACE "${${dependency}_library}")
+    if(WIN32 AND NOT dependency STREQUAL "Lua")
+      list(APPEND doeville_local_dlls "${prefix}/bin/${library}.dll")
+    endif()
+  endforeach()
+  if(UNIX)
+    target_link_libraries(doeville_dependencies INTERFACE m ${CMAKE_DL_LIBS})
+  endif()
+else()
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(DOEVILLE_SDL REQUIRED IMPORTED_TARGET
+    "sdl2>=2.0.18" SDL2_image SDL2_ttf)
+  if(WIN32)
+    # SDL's MinGW pkg-config metadata can request SDL_main and the GUI subsystem.
+    # The engine owns main() and needs the console for diagnostics.
+    get_target_property(sdl_compile_options PkgConfig::DOEVILLE_SDL INTERFACE_COMPILE_OPTIONS)
+    if(sdl_compile_options)
+      list(REMOVE_ITEM sdl_compile_options "-Dmain=SDL_main")
+      set_property(TARGET PkgConfig::DOEVILLE_SDL PROPERTY INTERFACE_COMPILE_OPTIONS "${sdl_compile_options}")
+    endif()
+    get_target_property(sdl_link_options PkgConfig::DOEVILLE_SDL INTERFACE_LINK_OPTIONS)
+    if(sdl_link_options)
+      list(REMOVE_ITEM sdl_link_options "-mwindows")
+      set_property(TARGET PkgConfig::DOEVILLE_SDL PROPERTY INTERFACE_LINK_OPTIONS "${sdl_link_options}")
+    endif()
+  endif()
+  pkg_search_module(DOEVILLE_LUA REQUIRED IMPORTED_TARGET
+    "lua5.4>=5.4" "lua-5.4>=5.4" "lua54>=5.4" "lua>=5.4")
+  target_link_libraries(doeville_dependencies INTERFACE
+    PkgConfig::DOEVILLE_SDL PkgConfig::DOEVILLE_LUA)
+endif()
+if(WIN32)
+  target_link_libraries(doeville_dependencies INTERFACE psapi dbghelp)
+endif()
+
+file(GLOB_RECURSE engine_sources CONFIGURE_DEPENDS "src/*.cpp")
+list(REMOVE_ITEM engine_sources "${PROJECT_SOURCE_DIR}/src/main.cpp")
+add_library(doeville_engine STATIC ${engine_sources})
+target_include_directories(doeville_engine PUBLIC src)
+target_link_libraries(doeville_engine PUBLIC doeville_dependencies)
+
+set(runtime_dir "${PROJECT_BINARY_DIR}/bin/$<CONFIG>")
+add_custom_target(doeville_data
+  COMMAND ${CMAKE_COMMAND} -Dsource=${PROJECT_SOURCE_DIR}
+    -Ddestination=${runtime_dir} -P "${PROJECT_SOURCE_DIR}/cmake/StageRuntime.cmake"
+  VERBATIM)
+if(doeville_local_dlls)
+  add_custom_command(TARGET doeville_data POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${doeville_local_dlls} "${runtime_dir}"
+    VERBATIM)
+endif()
+
+function(doeville_executable target source)
+  add_executable(${target} "${source}")
+  target_link_libraries(${target} PRIVATE doeville_engine)
+  set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${runtime_dir}")
+  add_dependencies(${target} doeville_data)
+endfunction()
+
+doeville_executable(project_doeville_x src/main.cpp)
+if(BUILD_TESTING)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  doeville_executable(physics_tests tests/physics_tests.cpp)
+  doeville_executable(runtime_tests tests/runtime_tests.cpp)
+  add_test(NAME tooling COMMAND ${Python3_EXECUTABLE} -B -m unittest discover -s tests -v)
+  set_tests_properties(tooling PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+  add_test(NAME physics COMMAND physics_tests)
+  set_tests_properties(physics PROPERTIES WORKING_DIRECTORY "${runtime_dir}")
+  add_test(NAME runtime COMMAND ${Python3_EXECUTABLE} -B "${PROJECT_SOURCE_DIR}/tools/run_runtime_tests.py"
+    $<TARGET_FILE:runtime_tests> $<TARGET_FILE:project_doeville_x>)
+  set_tests_properties(runtime PROPERTIES TIMEOUT 180)
+  # Both tests write caches beneath the staged runtime directory.
+  set_tests_properties(physics runtime PROPERTIES RESOURCE_LOCK doeville_runtime)
+endif()

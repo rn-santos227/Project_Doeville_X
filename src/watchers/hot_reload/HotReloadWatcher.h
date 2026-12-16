@@ -2,6 +2,7 @@
 #define HOT_RELOAD_WATCHER_H
 
 #include <filesystem>
+#include <condition_variable>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -33,6 +34,8 @@ namespace Project::Watchers {
     std::thread worker;
     std::mutex watchMutex;
     bool running{false};
+    bool stopped{false};
+    std::condition_variable cv;
   };
 }
 

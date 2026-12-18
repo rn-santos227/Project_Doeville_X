@@ -91,6 +91,14 @@ namespace Project::Entities {
       void warpEntitiesAcrossRect(const SDL_Rect& rect);
       
     private:
+      friend class Entity;
+
+      void registerBehaviorComponent(Entity& entity, Project::Components::BehaviorComponent* component);
+      void unregisterBehaviorComponent(Entity& entity, Project::Components::BehaviorComponent* component);
+      void addToArchetype(Entity& entity, size_t key);
+      void removeFromArchetype(const std::string& id, Entity* entity);
+      void refreshArchetype(Entity& entity);
+
       struct ComponentSoA {
         std::vector<Project::Components::BaseComponent*> components;
         std::vector<Entity*> owners;

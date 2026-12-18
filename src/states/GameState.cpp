@@ -12,6 +12,8 @@
 #include "components/motion_component/MotionComponent.h"
 #include "components/vision_component/VisionComponent.h"
 #include "bindings/LuaBindings.h"
+#include "bindings/LuaMusicBindings.h"
+#include "bindings/LuaSceneBindings.h"
 #include "factories/entity/EntitiesFactory.h"
 #include "libraries/constants/Constants.h"
 #include "libraries/keys/Keys.h"
@@ -459,6 +461,16 @@ namespace Project::States {
 
   void GameState::registerLuaFunctions(Project::Platform::Platform* platformPtr) {
     if (platformPtr) platform = platformPtr;
+    LuaBindings::registerScene(luaStateWrapper.get(), *this);
+    if (auto* music = platform ? platform->getMusicOutput() : nullptr) {
+      LuaBindings::registerMusic(luaStateWrapper.get(), *music);
+    }
+    if (entitiesManager) {
+      luaStateWrapper.registerFunction(Keys::LUA_GET_NUMERIC_VALUE, LuaBindings::lua_getNumericValue, entitiesManager.get());
+      luaStateWrapper.registerFunction(Keys::LUA_ADD_NUMERIC_VALUE, LuaBindings::lua_addNumericValue, entitiesManager.get());
+      luaStateWrapper.registerFunction(Keys::LUA_IS_ACTION_PRESSED, LuaBindings::lua_isActionPressed, entitiesManager.get());
+      luaStateWrapper.registerFunction(Keys::LUA_SET_ENTITY_TEXT, LuaBindings::lua_setEntityText, entitiesManager.get());
+    }
     const std::string& path = luaScriptPath;
     if (path.empty()) return;
 
@@ -580,12 +592,10 @@ namespace Project::States {
     entityScriptOverrides[entityName] = scriptPath;
   }
 
-  void GameState::applyEntityScriptOverride(Entity* entity) const {
-    if (!entity) return;
+  bool GameState::applyEntityScriptOverride(Entity* entity) const {
+    if (!entity) return false;
     auto it = entityScriptOverrides.find(entity->getEntityName());
-    if (it != entityScriptOverrides.end()) {
-      entity->attachLuaScript(it->second);
-    }
+    return it == entityScriptOverrides.end() || entity->attachLuaScript(it->second);
   }
 
   void GameState::removeEntityScriptOverride(const std::string& entityName) {

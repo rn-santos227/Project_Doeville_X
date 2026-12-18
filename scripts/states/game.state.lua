@@ -4,6 +4,23 @@ dimension = "MAPPED"
 
 exit_to_menu_requested = false
 
+local exploration_music = [[
+tempo 110 /4
+meter 4/4
+scale C major
+beam connected
+
+voice lead
+instrument bright
+| c4/4 [d4/8 e4/8] g4/4 e4/4 |
+| a4/4 [g4/8 e4/8] d4/4 c4/4 |
+
+voice bass
+instrument sine
+| @1:2/2 @5:2/2 |
+| @6:2/2 @1:2/2 |
+]]
+
 layer_scripts = {
   "scripts/layers/gameplay/game.layer.lua",
   "scripts/layers/gameplay/hud.layer.lua"
@@ -46,7 +63,13 @@ function cancel_exit_to_menu()
   exit_to_menu_requested = false
 end
 
-function onEnter() end
-function onExit() end
+function onEnter()
+  local ok, error_message = music.play(exploration_music, true)
+  if not ok then print(error_message) end
+end
+
+function onExit()
+  music.stop()
+end
 function update() end
 function render() end

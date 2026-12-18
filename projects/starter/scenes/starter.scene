@@ -1,0 +1,10 @@
+DOEVILLE_SCENE 1
+state "StarterState"
+entity "starter.counter" "counter" "" 64 100 0 1
+numeric "NumericComponent"
+value "count" 0 999999
+end_numeric
+end_entity
+entity "starter.grass" "grass_preview" "" 42 156 0 1
+end_entity
+end_scene

@@ -53,8 +53,8 @@ namespace Project::Handlers {
   }
 
   bool KeyHandler::isActionTriggered(KeyAction action) const {
-    SDL_Scancode boundKey = keyBindings.at(action);
-    return isKeyPressed(boundKey);
+    const auto binding = keyBindings.find(action);
+    return binding != keyBindings.end() && isKeyPressed(binding->second);
   }
 
   void KeyHandler::setKeyBinding(KeyAction action, SDL_Scancode key) {

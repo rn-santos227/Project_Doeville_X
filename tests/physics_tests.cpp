@@ -87,6 +87,7 @@ struct World {
 }
 
 int main() {
+  SDL_SetMainReady();
   World world;
   using Test = std::pair<std::string, std::function<void()>>;
   const std::vector<Test> tests{

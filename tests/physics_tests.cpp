@@ -1,7 +1,10 @@
 #define SDL_MAIN_HANDLED
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iostream>
 #include <limits>
@@ -10,9 +13,12 @@
 #include <utility>
 #include <vector>
 
+#include "components/behavior_component/BehaviorComponent.h"
 #include "components/motion_component/MotionFunctions.h"
 #include "entities/EntitiesManager.h"
 #include "factories/component/ComponentsFactory.h"
+#include "states/GameState.h"
+#include "utilities/navigation/Pathfinding.h"
 #include "utilities/physics/PhysicsUtils.h"
 
 using namespace Project::Components;
@@ -29,6 +35,32 @@ void require(bool condition, const std::string& message) {
 void near(float actual, float expected, float tolerance = 0.002f) {
   require(std::isfinite(actual) && std::abs(actual - expected) <= tolerance,
     "expected " + std::to_string(expected) + ", got " + std::to_string(actual));
+}
+
+struct LuaFixture {
+  std::filesystem::path path;
+
+  LuaFixture(const std::string& suffix, const std::string& content) {
+    const auto unique = std::chrono::steady_clock::now().time_since_epoch().count();
+    path = std::filesystem::path("cache") / ("behavior-test-" + std::to_string(unique) + suffix);
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream file(path);
+    require(static_cast<bool>(file << content), "could not write Lua test fixture");
+  }
+
+  ~LuaFixture() {
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+  }
+};
+
+const BehaviorMemory& attachLuaBehavior(Entity& entity, const std::string& script, const std::string& settings) {
+  const LuaFixture definition(".entity.lua", "components = { AI = { component = 'BehaviorComponent', script_path = '" +
+    script + "', settings = " + settings + " } }");
+  require(entity.attachLuaScript(definition.path.generic_string()), "could not load the Lua entity definition");
+  auto* component = dynamic_cast<BehaviorComponent*>(entity.getComponent("AI"));
+  require(component != nullptr, "the entity factory path should attach the behavior component");
+  return component->getMemory();
 }
 
 OrientedBox rectangle(float x, float y, float w, float h, float angle = 0.0f) {
@@ -83,6 +115,20 @@ struct World {
   }
 
   void step(float dt = 1.0f / 60.0f) { manager.getPhysicsSystem().update(dt); }
+
+  BehaviorComponent& attachBehavior(Entity& entity, const NativeBehavior& behavior) {
+    auto* component = new BehaviorComponent(logs);
+    component->setNativeBehavior(behavior);
+    entity.addComponent(Names::BEHAVIOR_COMPONENT,
+      Entity::ComponentPtr(component, [](BaseComponent* ptr) { delete ptr; }));
+    return *component;
+  }
+
+  const BehaviorMemory& attachInvestigator(Entity& entity) {
+    entity.addComponent(Names::MOTION_COMPONENT, Entity::ComponentPtr(
+      new MotionComponent(logs, nullptr, 16.0f), [](BaseComponent* component) { delete component; }));
+    return attachBehavior(entity, makeInvestigateEventsBehavior()).getMemory();
+  }
 };
 }
 
@@ -517,6 +563,445 @@ int main() {
       body->getPhysicsComponent()->setVelocity(600, 0);
       world.step(); near(body->getX(), 10); near(ghost->getX(), 3);
       near(body->getPhysicsComponent()->getVelocityX(), 600);
+    }},
+    {"native behavior shares its rules and keeps separate entity state", [&] {
+      const NativeBehavior followOrRetreat = [] {
+        return [home = std::optional<SDL_FPoint>{}, retreating = false](const BehaviorContext& context) mutable -> MovementIntent {
+          const auto target = context.observeEntity("target", 200.0f);
+          if (!target) {
+            home.reset();
+            retreating = false;
+            return {};
+          }
+          if (!home && target->visiblePosition) {
+            const auto position = context.getPosition();
+            home = SDL_FPoint{position.x - 10.0f, position.y};
+          }
+          if (home && context.getNumericValue("health").value_or(100.0f) < 25.0f) retreating = true;
+          if (retreating) return {home};
+          return {target->visiblePosition};
+        };
+      };
+      auto addBehavior = [&](Entity& entity) {
+        auto* behavior = new BehaviorComponent(world.logs);
+        behavior->setNativeBehavior(followOrRetreat);
+        entity.addComponent(Names::BEHAVIOR_COMPONENT,
+          Entity::ComponentPtr(behavior, [](BaseComponent* component) { delete component; }));
+      };
+      auto prepareActor = [&](Entity& entity) {
+        entity.addComponent(Names::MOTION_COMPONENT, Entity::ComponentPtr(
+          new MotionComponent(world.logs, nullptr, 60.0f), [](BaseComponent* component) { delete component; }));
+        auto* numeric = new NumericComponent(world.logs);
+        numeric->setLimit("health", 100.0f);
+        numeric->setValue("health", 100.0f);
+        entity.addComponent(Names::NUMERIC_COMPONENT,
+          Entity::ComponentPtr(numeric, [](BaseComponent* component) { delete component; }));
+        addBehavior(entity);
+        return numeric;
+      };
+      auto first = world.body("first", 0, 0, 1, 1);
+      auto second = world.body("second", 0, 12, 1, 1);
+      auto target = world.body("target", 100, 0, 1, 1, false);
+      auto* firstHealth = prepareActor(*first);
+      prepareActor(*second);
+      const auto tick = [&] { world.manager.update(1.0f / 60.0f); };
+
+      tick();
+      require(first->getX() > 0.9f && second->getX() > 0.9f, "both actors should approach the visible target");
+
+      world.body("wall", 18, -1, 2, 2, false);
+      const float firstBeforeWall = first->getX();
+      const float secondBeforeWall = second->getX();
+      tick();
+      near(first->getX(), firstBeforeWall);
+      require(second->getX() > secondBeforeWall + 0.9f, "wall should occlude only the first actor");
+
+      firstHealth->setValue("health", 10.0f);
+      const float secondBeforeRetreat = second->getX();
+      tick();
+      tick();
+      require(first->getX() < firstBeforeWall - 1.9f, "wounded actor should retreat even after losing sight");
+      require(second->getX() > secondBeforeRetreat + 1.8f, "the other actor should not inherit the retreat state");
+
+      world.manager.removeEntity("target");
+      const float firstBeforeDespawn = first->getX();
+      const float secondBeforeDespawn = second->getX();
+      tick();
+      near(first->getX(), firstBeforeDespawn);
+      near(second->getX(), secondBeforeDespawn);
+
+      target = world.body("target", 100, 0, 1, 1, false);
+      addBehavior(*second);
+      tick();
+      require(second->getX() > secondBeforeDespawn + 0.9f, "the replacement behavior should run");
+      require(world.manager.getComponentArray(ComponentType::BEHAVIOR).size() == 2, "replacement must not leave stale registrations");
+      second->removeComponent(Names::BEHAVIOR_COMPONENT);
+      const float secondBeforeRemoval = second->getX();
+      tick();
+      near(second->getX(), secondBeforeRemoval);
+      require(world.manager.getComponentArray(ComponentType::BEHAVIOR).size() == 1, "removal must deregister the behavior");
+    }},
+    {"native behavior receives movement feedback from the simulation", [&] {
+      auto actor = world.body("actor", 0, 0, 1, 1);
+      actor->addComponent(Names::MOTION_COMPONENT, Entity::ComponentPtr(
+        new MotionComponent(world.logs, nullptr, 60.0f), [](BaseComponent* component) { delete component; }));
+      auto wall = world.body("wall", 3, -1, 1, 3, false);
+      wall->getBoundingBoxComponent()->setSurfaceType(SurfaceType::REST);
+      MovementStatus status = MovementStatus::Idle;
+      SDL_FPoint goal{10.0f, 0.0f};
+      auto* behavior = new BehaviorComponent(world.logs);
+      behavior->setNativeBehavior([&] {
+        return [&](const BehaviorContext& context) -> MovementIntent {
+          status = context.getMovementStatus();
+          return {goal};
+        };
+      });
+      actor->addComponent(Names::BEHAVIOR_COMPONENT,
+        Entity::ComponentPtr(behavior, [](BaseComponent* component) { delete component; }));
+      for (int frame = 0; frame < 5; ++frame) world.manager.update(1.0f / 60.0f);
+      near(actor->getX(), 2.0f);
+      require(status == MovementStatus::Blocked, "the behavior should learn that the actor made no progress");
+
+      world.manager.removeEntity("wall");
+      goal.x = 2.5f;
+      world.manager.update(1.0f / 60.0f);
+      near(actor->getX(), goal.x);
+      world.manager.update(1.0f / 60.0f);
+      require(status == MovementStatus::Arrived, "the behavior should learn that the actor reached its goal");
+    }},
+    {"behavior memory keeps facts scoped by state and target", [] {
+      BehaviorMemory memory;
+      const BehaviorMemory::Key route{"patrol", "waypoint", {}};
+      const BehaviorMemory::Key scout{"patrol", "confidence", "scout"};
+      const BehaviorMemory::Key guard{"patrol", "confidence", "guard"};
+      const BehaviorMemory::Key investigate{"investigate", "confidence", "scout"};
+
+      require(memory.remember(route, std::string("north_gate"), 5.0), "state facts should support string values");
+      require(memory.remember(scout, 0.5f, 1.0), "target facts should support numeric values");
+      require(memory.remember(guard, 0.25f, 1.0), "the same fact can be recorded for another target");
+      require(memory.remember(investigate, true, 2.0), "another state can record its own fact for the same target");
+
+      require(memory.remember(scout, 0.75f, 3.0), "a new observation should replace the old fact");
+      require(!memory.remember(scout, 0.0f, 0.0), "an invalid lifetime should leave the previous fact intact");
+      near(std::get<float>(memory.recall(scout).value().value), 0.75f);
+      near(std::get<float>(memory.recall(guard).value().value), 0.25f);
+      require(std::get<bool>(memory.recall(investigate).value().value), "facts from other states should survive an update");
+      require(std::get<std::string>(memory.recall(route).value().value) == "north_gate", "state-only facts should be accessible");
+      memory.forget(scout);
+      require(!memory.recall(scout) && memory.recall(guard) && memory.recall(investigate),
+        "forgetting should remove only the selected fact");
+    }},
+    {"two actors investigate only their own remembered sighting until it expires", [&] {
+      const BehaviorMemory::Key lastSeen{"tracking", "last_seen", "target"};
+      const BehaviorMemory::Key investigating{"investigating", "search_started", "target"};
+      const NativeBehavior investigateLastSighting = [lastSeen, investigating] {
+        return [lastSeen, investigating](const BehaviorContext& context) -> MovementIntent {
+          auto& memory = context.getMemory();
+          const auto sighting = context.observeEntity(lastSeen.targetId, 40.0f);
+          if (sighting && sighting->visiblePosition) {
+            memory.remember(lastSeen, *sighting->visiblePosition, 0.125);
+            return {};
+          }
+          if (const auto previous = memory.recall(lastSeen)) {
+            memory.remember(investigating, true, 0.0625);
+            return {std::get<SDL_FPoint>(previous->value)};
+          }
+          return {};
+        };
+      };
+      auto attachBehavior = [&](Entity& entity) {
+        entity.addComponent(Names::MOTION_COMPONENT, Entity::ComponentPtr(
+          new MotionComponent(world.logs, nullptr, 32.0f), [](BaseComponent* component) { delete component; }));
+        auto* component = new BehaviorComponent(world.logs);
+        component->setNativeBehavior(investigateLastSighting);
+        entity.addComponent(Names::BEHAVIOR_COMPONENT,
+          Entity::ComponentPtr(component, [](BaseComponent* ptr) { delete ptr; }));
+        return component;
+      };
+      auto first = world.body("first", 0, 0, 1, 1);
+      auto second = world.body("second", 0, 50, 1, 1);
+      auto target = world.body("target", 3, 0, 1, 1, false);
+      auto* firstBehavior = attachBehavior(*first);
+      auto* secondBehavior = attachBehavior(*second);
+      world.body("wall", 8, -1, 1, 3, false);
+      const auto tick = [&] { world.manager.update(0.0625f); };
+
+      tick();
+      near(std::get<SDL_FPoint>(firstBehavior->getMemory().recall(lastSeen).value().value).x, 3.0f);
+      require(!secondBehavior->getMemory().recall(lastSeen), "an actor out of range should have no sighting");
+
+      target->setPosition(20.0f, 0.0f);
+      target->getBoundingBoxComponent()->setEntityPosition(20.0f, 0.0f);
+      tick();
+      near(first->getX(), 2.0f);
+      near(second->getX(), 0.0f);
+      const auto remembered = firstBehavior->getMemory().recall(lastSeen).value();
+      near(std::get<SDL_FPoint>(remembered.value).x, 3.0f);
+      require(remembered.ageSeconds == 0.0625, "a hidden target should not refresh the last sighting");
+      require(firstBehavior->getMemory().recall(investigating).has_value(), "investigation should record its own state fact");
+      require(!secondBehavior->getMemory().recall(investigating), "investigation memory must stay with the actor that saw the target");
+
+      world.manager.update(0.0f);
+      require(firstBehavior->getMemory().recall(lastSeen).value().ageSeconds == remembered.ageSeconds,
+        "pausing simulation must not age memory");
+      tick();
+      near(first->getX(), 2.0f);
+      require(!firstBehavior->getMemory().recall(lastSeen) && !firstBehavior->getMemory().recall(investigating),
+        "expired memories should be discarded before the next decision");
+
+      target->setPosition(3.0f, 0.0f);
+      target->getBoundingBoxComponent()->setEntityPosition(3.0f, 0.0f);
+      tick();
+      require(firstBehavior->getMemory().recall(lastSeen).has_value(), "seeing the target again should record a fresh sighting");
+      firstBehavior->setNativeBehavior(investigateLastSighting);
+      require(!firstBehavior->getMemory().recall(lastSeen), "assigning a behavior should start with fresh memory");
+    }},
+    {"an investigator revisits queued noises and alerts after finishing its current lead", [&] {
+      const auto behavior = makeInvestigateEventsBehavior();
+      auto nearby = world.body("nearby", 0, 0, 1, 1);
+      auto distant = world.body("distant", 60, 0, 1, 1, false);
+      auto sender = world.body("sender", 0, 3, 1, 1, false);
+      nearby->addComponent(Names::MOTION_COMPONENT, Entity::ComponentPtr(
+        new MotionComponent(world.logs, nullptr, 16.0f), [](BaseComponent* component) { delete component; }));
+      const auto& nearbyMemory = world.attachBehavior(*nearby, behavior).getMemory();
+      const auto& distantMemory = world.attachBehavior(*distant, behavior).getMemory();
+      auto& events = world.manager.getBehaviorSystem();
+      const auto tick = [&] { world.manager.update(0.0625f); };
+
+      require(events.emitNoise({4, 0}, 8.0f, "machinery"), "the scene should accept a valid noise");
+      world.manager.update(0.0f);
+      require(nearbyMemory.recallEvents().empty(), "paused simulation should leave the noise queued");
+      tick();
+      near(nearby->getX(), 1.0f);
+      require(distantMemory.recallEvents().empty(), "an entity outside the noise radius should not hear it");
+
+      require(events.emitNoise({8, 4}, 10.0f, "machinery"), "a second noise from the same source should be accepted");
+      require(events.emitAlert(*sender, {8, 0}, 5.0f, "intruder"), "a live sender should be able to alert its neighbors");
+      tick();
+      near(nearby->getX(), 2.0f);
+      const auto heard = nearbyMemory.recallEvents();
+      require(heard.size() == 3 && heard[0].id != heard[1].id, "each noise should leave its own memory");
+      require(heard[2].event.type == BehaviorEventType::Alert && heard[2].event.sourceId == "sender" &&
+        heard[2].event.targetId == "intruder", "an alert should preserve both the sender and its reported target");
+      require(distantMemory.recallEvents().empty(), "an entity outside the alert radius should not receive it");
+
+      tick();
+      tick();
+      near(nearby->getX(), 4.0f);
+      tick();
+      near(nearby->getX(), 5.0f);
+      near(nearby->getY(), 0.0f);
+      require(nearbyMemory.recallEvents().size() == 2,
+        "finishing the first investigation should remove that event and keep the two unvisited leads");
+
+      tick();
+      tick();
+      tick();
+      near(nearby->getX(), 8.0f);
+      tick();
+      near(nearby->getY(), 1.0f);
+      const auto remaining = nearbyMemory.recallEvents();
+      require(remaining.size() == 1 && remaining.front().id == heard[1].id,
+        "after finishing the alert, the actor should investigate the older queued noise");
+    }},
+    {"a native alert is delivered on the next tick and expires after its sender despawns", [&] {
+      auto sender = world.body("scout", 5, 10, 1, 1, false);
+      auto receiver = world.body("receiver", 6, 10, 1, 1, false);
+      auto nearReportedPosition = world.body("near_reported_position", 25, 5, 1, 1, false);
+      const auto& senderMemory = world.attachBehavior(*sender, [] {
+        return [sent = false](const BehaviorContext& context) mutable -> MovementIntent {
+          if (!sent) {
+            require(context.emitAlert({25, 5}, 2.0f, "intruder", 0.125), "a native decision should be able to send an alert");
+            sent = true;
+          }
+          return {};
+        };
+      }).getMemory();
+      const NativeBehavior listen = [] { return [](const BehaviorContext&) -> MovementIntent { return {}; }; };
+      const auto& receiverMemory = world.attachBehavior(*receiver, listen).getMemory();
+      const auto& distantMemory = world.attachBehavior(*nearReportedPosition, listen).getMemory();
+      const auto tick = [&] { world.manager.update(0.0625f); };
+
+      tick();
+      require(receiverMemory.recallEvents().empty(), "an alert emitted during a decision must wait for the next tick");
+      tick();
+      const auto received = receiverMemory.recallEvents();
+      require(received.size() == 1 && received.front().ageSeconds == 0.0, "the neighboring actor should remember the alert once");
+      near(received.front().event.position.x, 25.0f);
+      require(senderMemory.recallEvents().empty(), "the sender should not hear its own alert");
+      require(distantMemory.recallEvents().empty(), "an alert should be delivered near its sender, not its reported position");
+
+      world.manager.removeEntity("scout");
+      tick();
+      const auto remembered = receiverMemory.recallEvents();
+      require(remembered.size() == 1 && remembered.front().ageSeconds == 0.0625 &&
+        remembered.front().event.sourceId == "scout", "a remembered alert should survive its sender despawning");
+      tick();
+      require(receiverMemory.recallEvents().empty(), "an alert should expire at its configured lifetime");
+    }},
+    {"an investigator follows waypoints around a wall to a remembered noise", [&] {
+      auto actor = world.body("investigator", 0, 0, 1, 1);
+      world.body("wall", 5, -4, 2, 8, false);
+      world.body("machine", 12, 0, 1, 1, false);
+      const auto& memory = world.attachInvestigator(*actor);
+      auto& events = world.manager.getBehaviorSystem();
+      require(events.emitNoise({12, 0}, 20.0f, "machine"), "queue a noise at a solid source across the wall");
+
+      float largestDetour = 0.0f;
+      for (int frame = 0; frame < 32; ++frame) {
+        world.manager.update(0.0625f);
+        largestDetour = std::max(largestDetour, std::abs(actor->getY()));
+        const auto bounds = actor->getBoundingBoxComponent()->getProxyAABB();
+        if (bounds.x < 7.0f && bounds.x + bounds.w > 5.0f) {
+          require(bounds.y >= 4.0f || bounds.y + bounds.h <= -4.0f,
+            "the whole collider must clear the wall while crossing");
+        }
+      }
+      require(largestDetour >= 4.0f, "the route should go around an end of the wall");
+      require(actor->getX() > 10.8f && actor->getX() <= 11.0f, "an occupied noise should be investigated beside its source");
+      near(actor->getY(), 0.0f);
+      require(memory.recallEvents().empty(), "the actor should finish the event at the destination, not at a waypoint");
+    }},
+    {"a newly blocked investigation route is replanned from the actor's current position", [&] {
+      auto actor = world.body("investigator", 0, 0, 1, 1);
+      const auto& memory = world.attachInvestigator(*actor);
+      auto& events = world.manager.getBehaviorSystem();
+      require(events.emitNoise({12, 0}, 20.0f), "queue a noise on the initially clear route");
+      world.manager.update(0.0625f);
+      near(actor->getX(), 1.0f);
+      near(actor->getY(), 0.0f);
+
+      auto wall = world.body("wall", 5, -4, 2, 8, false);
+      wall->getBoundingBoxComponent()->setSurfaceType(SurfaceType::REST);
+      for (int frame = 0; frame < 32; ++frame) world.manager.update(0.0625f);
+
+      near(actor->getX(), 12.0f);
+      near(actor->getY(), 0.0f);
+      require(memory.recallEvents().empty(), "the replanned route should complete the original investigation");
+    }},
+    {"an investigator skips a sealed alert and pursues the next reachable noise", [&] {
+      auto actor = world.body("investigator", 0, 0, 1, 1);
+      auto sender = world.body("scout", 0, -4, 1, 1, false);
+      world.body("north_wall", 8, -3, 6, 1, false);
+      world.body("south_wall", 8, 3, 6, 1, false);
+      world.body("west_wall", 8, -2, 1, 5, false);
+      world.body("east_wall", 13, -2, 1, 5, false);
+      const auto& memory = world.attachInvestigator(*actor);
+      auto& events = world.manager.getBehaviorSystem();
+      require(events.emitAlert(*sender, {10, 0}, 10.0f, "intruder"), "queue an alert inside a sealed room");
+      require(events.emitNoise({0, 4}, 10.0f), "queue a reachable noise");
+
+      world.manager.update(0.0625f);
+      near(actor->getX(), 0.0f);
+      near(actor->getY(), 1.0f);
+      const auto remaining = memory.recallEvents();
+      require(remaining.size() == 1 && remaining.front().event.type == BehaviorEventType::Noise,
+        "the unreachable alert should be discarded before it expires");
+      for (int frame = 0; frame < 4; ++frame) world.manager.update(0.0625f);
+      near(actor->getY(), 4.0f);
+      require(memory.recallEvents().empty(), "the next lead should be investigated normally");
+    }},
+    {"a path cannot detour outside a bounded map", [] {
+      World boundedWorld;
+      Project::States::GameState state(nullptr, boundedWorld.logs, boundedWorld.resources);
+      state.setMapSize(20, 10);
+      state.setDimensionMode(Project::States::DimensionMode::BOUNDED);
+      auto actor = boundedWorld.body("investigator", 2, 4, 1, 1);
+      boundedWorld.body("wall", 5, 0, 2, 10, false);
+      boundedWorld.manager.setGameState(&state);
+
+      const SDL_FPoint destination{10.0f, 4.0f};
+      require(Navigation::findPath(*actor, destination).empty(), "a full-height wall should divide the bounded map");
+      state.setDimensionMode(Project::States::DimensionMode::FREE_ROAMING);
+      require(!Navigation::findPath(*actor, destination).empty(), "the same wall should have a detour in free-roaming mode");
+    }},
+    {"a behavior module assigned in Lua routes around a wall and investigates a noise", [&] {
+      auto actor = world.body("investigator", 0, 0, 1, 1);
+      world.body("wall", 5, -4, 2, 8, false);
+      world.body("machine", 12, 0, 1, 1, false);
+      actor->addComponent(Names::MOTION_COMPONENT, Entity::ComponentPtr(
+        new MotionComponent(world.logs, nullptr, 16.0f), [](BaseComponent* component) { delete component; }));
+      const auto& memory = attachLuaBehavior(*actor, "scripts/behaviors/investigate.behavior.lua", "{ alerts_first = false }");
+      require(world.manager.getBehaviorSystem().emitNoise({12, 0}, 20.0f, "machine"), "could not emit test noise");
+
+      float detour = 0.0f;
+      for (int tick = 0; tick < 32; ++tick) {
+        world.manager.update(0.0625f);
+        detour = std::max(detour, std::abs(actor->getY()));
+      }
+      require(detour >= 4.0f, "the Lua behavior should follow the C++ route around the wall");
+      require(actor->getX() > 10.8f && actor->getX() <= 11.0f, "the investigation should end beside the source");
+      near(actor->getY(), 0.0f);
+      require(memory.recallEvents().empty(), "the Lua behavior should consume an investigated event");
+    }},
+    {"entities sharing a Lua module keep separate state and use native memory and events", [&] {
+      const LuaFixture script(".behavior.lua", R"lua(
+        local calls, previous = 0, nil
+        return { update = function(ctx, state, settings)
+          calls = calls + 1
+          assert(calls == (state.calls or 0) + 1)
+          state.calls = calls
+          if previous then
+            assert(not pcall(function() previous:get_position() end))
+          end
+          previous = ctx
+          assert(ctx:get_position().x == settings.origin.x)
+          if calls == 1 then
+            assert(ctx:remember("test", "label", settings.label, 1, "target"))
+            assert(ctx:remember("test", "point", settings.origin, 1))
+            assert(ctx:remember("test", "flag", true, 1))
+            assert(ctx:remember("test", "count", 3, 1))
+            if settings.sends then
+              assert(ctx:emit_alert({x = 20, y = 2}, 10, "target"))
+              assert(ctx:emit_noise({x = 0, y = 0}, 10))
+            end
+          elseif calls == 2 then
+            local label, age = ctx:recall("test", "label", "target")
+            assert(label == settings.label and age == ctx:get_delta_time())
+            assert(ctx:recall("test", "point").x == settings.origin.x)
+            assert(ctx:recall("test", "flag") == true)
+            assert(ctx:recall("test", "count") == 3)
+            ctx:forget("test", "count")
+            assert(ctx:recall("test", "count") == nil)
+            local events = ctx:recall_events()
+            if settings.sends then
+              assert(#events == 0)
+            else
+              assert(#events == 2 and events[1].type == "alert" and events[2].type == "noise")
+              assert(events[1].source_id == "scout" and events[1].target_id == "target")
+              assert(events[1].position.x == 20 and events[1].age_seconds == 0)
+              assert(events[1].radius == 10 and events[1].memory_seconds == 10)
+              ctx:forget_event(events[1].id)
+              assert(#ctx:recall_events() == 1)
+            end
+            assert(ctx:remember("test", "finished", true, 1))
+          elseif calls == 3 and not settings.sends then
+            error("intentional behavior test error")
+          else
+            assert(ctx:remember("test", "continued", calls, 1))
+          end
+        end }
+      )lua");
+      auto scout = world.body("scout", 0, 0, 1, 1, false);
+      auto guard = world.body("guard", 3, 0, 1, 1, false);
+      const auto& scoutMemory = attachLuaBehavior(*scout, script.path.generic_string(),
+        "{ origin = { x = 0, y = 0 }, label = 'scout', sends = true }");
+      const auto& guardMemory = attachLuaBehavior(*guard, script.path.generic_string(),
+        "{ origin = { x = 3, y = 0 }, label = 'guard' }");
+
+      world.manager.update(0.0625f);
+      require(guardMemory.recallEvents().empty(), "events emitted by Lua should wait for the next tick");
+      world.manager.update(0.0625f);
+      for (const auto* memory : {&scoutMemory, &guardMemory}) {
+        require(memory->recall({"test", "finished", {}}).has_value(), "each Lua instance should complete its second update");
+      }
+      require(std::get<std::string>(scoutMemory.recall({"test", "label", "target"}).value().value) == "scout" &&
+        std::get<std::string>(guardMemory.recall({"test", "label", "target"}).value().value) == "guard",
+        "shared Lua code must not share facts or settings between entities");
+      world.manager.update(0.0625f);
+      world.manager.update(0.0625f);
+      near(std::get<float>(scoutMemory.recall({"test", "continued", {}}).value().value), 4.0f);
+      require(!guardMemory.recall({"test", "continued", {}}), "a Lua error should stop only the failing instance");
     }},
     {"scene reset during a trigger keeps callback objects alive", [&] {
       auto body = world.body("body", 0, 0, 1, 1);

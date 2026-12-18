@@ -24,6 +24,7 @@ namespace Project::Factories {
       const std::string& scriptPath,
       const std::string& assetName = Project::Libraries::Constants::EMPTY_STRING
     );
+    void loadImportedAssets();
 
   private:
     SDL_Renderer* renderer;

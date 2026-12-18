@@ -1,8 +1,10 @@
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <SDL_image.h>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <csignal>
 #include <filesystem>
 #include <fstream>
@@ -14,11 +16,15 @@
 #include "core/GameEngine.h"
 #include "assets/tile_asset/TileAsset.h"
 #include "assets/texture_asset/TextureAsset.h"
+#include "bindings/LuaMusicBindings.h"
+#include "components/sound_effect_component/SoundEffectComponent.h"
 #include "handlers/animation/Animation.h"
 #include "handlers/font/FontHandler.h"
 #include "handlers/resources/ResourcesHandler.h"
 #include "helpers/object_pool/ObjectPool.h"
+#include "platform/sdl/MusicOutput.h"
 #include "services/network/NetworkService.h"
+#include "services/music/MusicComposer.h"
 #include "utilities/exception/CrashReporter.h"
 #include "utilities/exception/EngineException.h"
 #include "utilities/thread/LockFreeQueue.h"
@@ -248,6 +254,211 @@ void network() {
     temporary.asyncGet("fixture", nullptr);
   } // Outstanding tasks must be joined before service state is destroyed.
 }
+void synthesizedMusic() {
+  using namespace Project::Music;
+  const auto score = parseScore(R"(
+tempo 80 /4.
+meter 6/8
+scale A minor
+beam connected
+voice lead
+instrument bright
+| [@3:4/8{accent} d5/8 e5/8{staccato}] r/4. |
+voice reference
+| c5/4. r/4. |
+)");
+  const auto& lead = score.voices[0].notes;
+  require(score.barEnds == std::vector<Frame>{72000}, "Dotted-quarter tempo set the wrong bar time");
+  require(lead[0].angularStep == score.voices[1].notes[0].angularStep, "Scale degree resolved to the wrong pitch");
+  const auto flatRoot = parseScore("scale Cb major\n| @1:4/2 b3/2 |");
+  require(flatRoot.voices[0].notes[0].angularStep == flatRoot.voices[0].notes[1].angularStep,
+          "A flattened tonic at C shifted its degree up an octave");
+  require(lead[0].end == lead[1].start && lead[0].gain > 1.0f, "Beam connection or accent was lost");
+  require(lead[2].start == 24000 && lead[2].end == 30600, "Staccato changed the rhythm or did not shorten the gate");
+  rejects([] { parseScore("| c4/4 |"); }, "An incomplete bar was accepted");
+  rejects([] { parseScore("| [c4/4 d4/4] r/2 |"); }, "A beam accepted quarter notes");
+  rejects([] { parseScore("voice a\n| c4/1 | c4/1 |\nvoice b\n| r/1 |"); }, "Mismatched voice lengths were accepted");
+
+  ScorePlayer player;
+  ScorePlayer reference;
+  constexpr std::size_t firstBlock = 1024;
+  std::vector<float> actual(2 * SampleRate + firstBlock);
+  std::vector<float> expected(actual.size());
+  player.play(parseScore("| a4/1 | a4/1 |"), true);
+  player.render(actual.data(), firstBlock);
+  player.queue(parseScore("| e4/1 |"), true);
+  player.render(actual.data() + firstBlock, actual.size() - firstBlock);
+  reference.play(parseScore("| a4/1 | e4/1 |"), false);
+  reference.render(expected.data(), expected.size());
+  require(actual == expected, "Queued score switched away from the bar line");
+  require(std::any_of(actual.begin(), actual.begin() + firstBlock, [](float value) { return std::abs(value) > 0.1f; }),
+          "The oscillator produced no audible signal");
+  player.stop();
+  player.render(actual.data(), firstBlock);
+  require(std::all_of(actual.begin() + 240, actual.begin() + firstBlock, [](float value) { return value == 0.0f; }),
+          "Music continued after stopping");
+
+  LogsManager logs;
+  LuaStateWrapper lua(logs);
+  MusicOutput audio;
+  Project::Bindings::LuaBindings::registerMusic(lua.get(), audio);
+  const auto status = luaL_dostring(lua.get(), R"(
+    assert(music.play('| c4/1 |', true))
+    local ok, message = music.queue('tempo 100\n| c4/4 |')
+    assert(ok == nil and message:find('line 2', 1, true))
+    assert(music.queue('| r/1 |'))
+    music.stop()
+  )");
+  if (status != LUA_OK) throw std::runtime_error(lua_tostring(lua.get(), -1));
+  audio.close();
+  require(SDL_WasInit(SDL_INIT_AUDIO) == 0, "Closing music retained its audio subsystem reference");
+}
+void adaptiveMusic() {
+  using namespace Project::Music;
+  const auto pitches = [](const Voice& voice) {
+    std::vector<int> midi;
+    for (const auto& note : voice.notes) {
+      const double a440 = 440.0 * 6.283185307179586 / SampleRate;
+      midi.push_back(static_cast<int>(std::lround(69 + 12 * std::log2(note.angularStep / a440))));
+    }
+    return midi;
+  };
+  ComposerSettings cue{"F# minor", Arrangement::Calm, 12, 120};
+  const auto calm = composeScore(cue);
+  const auto repeat = composeScore(cue);
+  cue.seed = 34;
+  const auto variation = composeScore(cue);
+  cue.arrangement = Arrangement::Action;
+  const auto action = composeScore(cue);
+  require(calm.barEnds == std::vector<Frame>{96000, 192000} && action.barEnds == calm.barEnds,
+          "An arrangement changed the meter or tempo");
+  require(calm.voices.size() == 2 && action.voices.size() == 2, "Composer did not produce lead and bass");
+  const std::vector<int> scale{1, 2, 4, 6, 8, 9, 11};
+  for (std::size_t voice = 0; voice < calm.voices.size(); ++voice) {
+    require(pitches(calm.voices[voice]) == pitches(repeat.voices[voice]), "Composition seed was not repeatable");
+    require(pitches(calm.voices[voice]) != pitches(variation.voices[voice]), "Changing seed did not vary a part");
+    const auto actionPitches = pitches(action.voices[voice]);
+    require(actionPitches.size() > calm.voices[voice].notes.size(), "Action arrangement did not increase note density");
+    for (const auto* score : {&calm, &action, &variation}) {
+      for (const auto pitch : pitches(score->voices[voice])) {
+        require(std::find(scale.begin(), scale.end(), pitch % 12) != scale.end(), "Composer left the selected scale");
+      }
+    }
+  }
+
+  ScorePlayer switching;
+  ScorePlayer reference;
+  constexpr std::size_t window = 768;
+  std::vector<float> actual(calm.barEnds.front() + window);
+  std::vector<float> expected(window);
+  switching.play(calm, true);
+  switching.render(actual.data(), window);
+  switching.queue(variation, true);
+  switching.queue(action, true);
+  switching.render(actual.data() + window, actual.size() - window);
+  reference.play(action, true);
+  reference.render(expected.data(), expected.size());
+  require(std::equal(expected.begin(), expected.end(), actual.end() - window),
+          "Latest composer cue did not start on the next bar");
+
+  LogsManager logs;
+  LuaStateWrapper lua(logs);
+  MusicOutput output;
+  Project::Bindings::LuaBindings::registerMusic(lua.get(), output);
+  require(lua.loadScript("scripts/states/game.state.lua"), "Could not load the adaptive gameplay state");
+  const auto status = luaL_dostring(lua.get(), R"(
+    assert(music.compose {})
+    assert(music.compose {style = 'action', scale = 'F# minor', seed = 34, tempo = 120})
+    assert(not music.compose {scale = 'C major\nmeter 3/4'})
+    assert(not music.compose {style = 'missing'})
+    music.stop()
+
+    local ammo = 5
+    local styles = {}
+    getNumericValue = function(name, key)
+      assert(name == 'player' and key == 'ammo')
+      return ammo
+    end
+    music.compose = function(settings)
+      styles[#styles + 1] = settings.style
+      assert(settings.seed == #styles)
+      return true
+    end
+    onEnter()
+    update()
+    ammo = 4
+    update()
+    ammo = 3
+    update()
+    ammo = 5
+    update()
+    assert(table.concat(styles, ',') == 'calm,action,calm')
+  )");
+  if (status != LUA_OK) throw std::runtime_error(lua_tostring(lua.get(), -1));
+}
+void entitySoundEffects() {
+  using namespace Project::Music;
+  const auto music = parseScore("| a4/1 |");
+  const SoundEffect oneShot{parseScore("tempo 240\nmeter 1/4\n| c5/4 |"), 0.5f};
+  const auto effectFrames = static_cast<std::size_t>(oneShot.score.barEnds.front());
+  AudioMixer mixer;
+  ScorePlayer musicReference;
+  ScorePlayer effectReference;
+  mixer.musicPlayer().play(music, true);
+  musicReference.play(music, true);
+  effectReference.play(oneShot.score, false);
+  require(mixer.playEffect(oneShot) && mixer.playEffect(oneShot), "Effects could not overlap");
+  std::vector<float> actual(effectFrames + 1024), backing(actual.size()), effect(actual.size());
+  mixer.render(actual.data(), actual.size());
+  musicReference.render(backing.data(), backing.size());
+  effectReference.render(effect.data(), effect.size());
+  require(actual != backing, "Entity effects produced no mixed signal");
+  for (std::size_t frame = 0; frame < actual.size(); ++frame) {
+    require(std::abs(actual[frame] - backing[frame] - effect[frame]) < 0.00001f,
+            "Overlapping effects changed the backing music or played past their end");
+  }
+
+  for (std::size_t slot = 0; slot < MaxSimultaneousEffects; ++slot) {
+    require(mixer.playEffect(oneShot), "An effect slot could not be reused");
+  }
+  require(!mixer.playEffect(oneShot), "The effect voice limit was exceeded");
+  mixer.musicPlayer().stop();
+  mixer.render(actual.data(), effectFrames);
+  require(std::all_of(actual.begin(), actual.begin() + effectFrames, [](float sample) { return std::abs(sample) <= 1.0f; }),
+          "Overlapping effects exceeded the audio output range");
+  require(mixer.playEffect(oneShot), "A voice did not free at its last frame");
+
+  const std::string path = "cache/runtime-entity-sound.entity.lua";
+  std::ofstream(path) << R"(
+    components = {
+      Sfx = { component = 'soundeffect', effects = {
+        click = { score = 'tempo 240\nmeter 1/4\n| c5/4 |', volume = 0.4 }
+      } }
+    }
+  )";
+  LogsManager logs;
+  Project::Utilities::ConfigReader config(logs);
+  ResourcesHandler resources(logs);
+  Project::Factories::ComponentsFactory factory(logs, config, resources);
+  Project::Platform::SDLPlatform platform(logs);
+  Project::Entities::EntitiesManager entities;
+  entities.setPlatform(&platform);
+  auto actor = std::make_shared<Project::Entities::Entity>(Project::Entities::EntityCategory::ENVIRONMENT, logs, factory);
+  require(actor->attachLuaScript(path), "Could not load the effect-bearing entity script");
+  const auto id = entities.addEntity(actor, "sound-fixture");
+  auto* sound = dynamic_cast<Project::Components::SoundEffectComponent*>(actor->getComponent("Sfx"));
+  require(sound && sound->findEffect("click"), "Factory did not attach the authored effect");
+  auto* lua = actor->getLuaState();
+  require(luaL_dostring(lua, "assert(playSoundEffect('click')); assert(not playSoundEffect('unknown'))") == LUA_OK,
+          "The entity could not trigger its own configured effect");
+  sound->setActive(false);
+  require(luaL_dostring(lua, "assert(not playSoundEffect('click'))") == LUA_OK,
+          "A disabled effect component still triggered sounds");
+  entities.removeEntity(id);
+  actor.reset();
+  require(SDL_WasInit(SDL_INIT_AUDIO) != 0, "An effect could not start an idle audio device");
+  platform.getMusicOutput()->close();
+}
 void smoke() {
   for (unsigned i = 0; i < 2; ++i) {
     Project::Core::GameEngine engine;
@@ -257,9 +468,46 @@ void smoke() {
       SDL_Event event{}; event.type = SDL_QUIT; SDL_PushEvent(&event);
     });
     SDL_Event enter{}; enter.type = SDL_KEYDOWN; enter.key.keysym.sym = SDLK_RETURN;
+    enter.key.keysym.scancode = SDL_SCANCODE_RETURN;
     SDL_PushEvent(&enter);
-    engine.run(); exit.get(); engine.clean(); engine.clean();
+    engine.run(); exit.get();
+    require(SDL_WasInit(SDL_INIT_AUDIO) != 0, "Gameplay did not open its synthesized score");
+    engine.clean(); engine.clean();
+    require(SDL_WasInit(SDL_INIT_AUDIO) == 0, "Engine teardown left its audio subsystem open");
   }
+}
+
+void starterSmoke(bool saveProgress) {
+  Project::Core::GameEngine engine;
+  engine.init();
+
+  auto press = [](SDL_Scancode key) {
+    SDL_Event event{};
+    event.type = SDL_KEYDOWN;
+    event.key.keysym.scancode = key;
+    require(SDL_PushEvent(&event) == 1, "Could not queue a starter key");
+  };
+  if (saveProgress) {
+    press(SDL_SCANCODE_SPACE);
+    press(SDL_SCANCODE_S);
+  } else {
+    press(SDL_SCANCODE_ESCAPE);
+  }
+
+  std::promise<void> finished;
+  auto exited = std::async(std::launch::async, [done = finished.get_future(), saveProgress, press] {
+    if (saveProgress && done.wait_for(std::chrono::milliseconds(250)) == std::future_status::timeout)
+      press(SDL_SCANCODE_ESCAPE);
+    if (done.wait_for(std::chrono::seconds(2)) == std::future_status::ready) return true;
+    SDL_Event quit{};
+    quit.type = SDL_QUIT;
+    SDL_PushEvent(&quit);
+    return false;
+  });
+  engine.run();
+  finished.set_value();
+  require(exited.get(), "The starter did not exit in response to Escape");
+  engine.clean();
 }
 }
 int main(int argc, char** argv) {
@@ -267,6 +515,7 @@ int main(int argc, char** argv) {
   CrashReporter::install();
   CrashReporter::setPhase("runtime regression");
   SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
+  SDL_setenv("SDL_AUDIODRIVER", "dummy", 0);
   if (argc > 1) {
     const std::string mode = argv[1];
     CrashReporter::setPhase("crash fixture");
@@ -285,9 +534,14 @@ int main(int argc, char** argv) {
 #endif
     if (mode == "--unknown") { try { throw 42; } catch (...) { CrashReporter::reportException(std::current_exception()); } return 1; }
     if (mode == "--engine-smoke") { try { smoke(); return 0; } catch (...) { CrashReporter::reportException(std::current_exception()); return 1; } }
+    if (mode == "--starter-smoke" || mode == "--starter-save") {
+      try { starterSmoke(mode == "--starter-save"); return 0; }
+      catch (...) { CrashReporter::reportException(std::current_exception()); return 1; }
+    }
   }
   try {
-    queues(); pools(); logs(); leases(); resources(); hotReload(); network(); incompatibleLuaCache();
+    queues(); pools(); logs(); leases(); resources(); hotReload(); network(); incompatibleLuaCache(); synthesizedMusic(); adaptiveMusic();
+    entitySoundEffects();
     std::cout << "Runtime regression tests passed\n";
     return 0;
   } catch (...) { CrashReporter::reportException(std::current_exception()); return 1; }

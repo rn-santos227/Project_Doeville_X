@@ -61,9 +61,10 @@ namespace Project::Entities {
     if (!entity) return Constants::EMPTY_STRING;
 
     std::lock_guard<std::mutex> lock(managerMutex);
+    if (entity->getData().scenePersistent && (id.empty() || objects.count(id))) return {};
     entity->setEntitiesManager(this);
 
-    if (gameState) {
+    if (gameState && !entity->getData().scenePersistent) {
       gameState->applyEntityScriptOverride(entity.get());
     }
     registerEntityLuaFunctions(entity.get());

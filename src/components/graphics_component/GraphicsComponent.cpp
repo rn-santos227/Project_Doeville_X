@@ -176,6 +176,7 @@ namespace Project::Components {
         if (auto* textureAsset = dynamic_cast<Project::Assets::TextureAsset*>(baseAsset)) {
           texture = textureAsset->getTexture();
           SDL_SetTextureBlendMode(texture, data.blendMode);
+          data.srcRect = textureAsset->getSourceRect();
           data.destRect.w = textureAsset->getWidth();
           data.destRect.h = textureAsset->getHeight();
           data.drawShape = false;

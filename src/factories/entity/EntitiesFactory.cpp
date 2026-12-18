@@ -74,12 +74,11 @@ namespace Project::Factories {
     if (templateState) {
       auto pathIt = entityScriptPaths.find(entityName);
       std::string scriptPath = (pathIt != entityScriptPaths.end()) ? pathIt->second : "";
-      if (!scriptPath.empty()) {
-        clone->attachLuaScript(scriptPath);
-      } else {
+      if (scriptPath.empty()) {
         logsManager.logWarning("Script path for entity '" + entityName + "' not found. Using default path.");
-        clone->attachLuaScript("scripts/entities/" + entityName + ".entity.lua");
+        scriptPath = "scripts/entities/" + entityName + ".entity.lua";
       }
+      if (!clone->attachLuaScript(scriptPath)) return nullptr;
 
       lua_State* L = clone->getLuaState();
       if (L) {

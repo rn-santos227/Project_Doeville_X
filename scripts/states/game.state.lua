@@ -4,22 +4,18 @@ dimension = "MAPPED"
 
 exit_to_menu_requested = false
 
-local exploration_music = [[
-tempo 110 /4
-meter 4/4
-scale C major
-beam connected
+local soundtrack = { scale = "C major", tempo = 110, seed = 0 }
+local requested_style
+local full_ammo
 
-voice lead
-instrument bright
-| c4/4 [d4/8 e4/8] g4/4 e4/4 |
-| a4/4 [g4/8 e4/8] d4/4 c4/4 |
-
-voice bass
-instrument sine
-| @1:2/2 @5:2/2 |
-| @6:2/2 @1:2/2 |
-]]
+local function cue_music(style)
+  if requested_style == style then return end
+  requested_style = style
+  soundtrack.style = style
+  soundtrack.seed = soundtrack.seed + 1
+  local ok, error_message = music.compose(soundtrack)
+  if not ok then print(error_message) end
+end
 
 layer_scripts = {
   "scripts/layers/gameplay/game.layer.lua",
@@ -64,12 +60,18 @@ function cancel_exit_to_menu()
 end
 
 function onEnter()
-  local ok, error_message = music.play(exploration_music, true)
-  if not ok then print(error_message) end
+  full_ammo = getNumericValue("player", "ammo")
+  requested_style = nil
+  cue_music("calm")
 end
 
 function onExit()
   music.stop()
 end
-function update() end
+function update()
+  local ammo = getNumericValue("player", "ammo")
+  if ammo == nil then return end
+  full_ammo = full_ammo or ammo
+  cue_music(ammo < full_ammo and "action" or "calm")
+end
 function render() end

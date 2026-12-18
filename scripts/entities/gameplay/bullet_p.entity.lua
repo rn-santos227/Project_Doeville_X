@@ -34,6 +34,17 @@ components = {
     radius = 4
   },
 
+  SoundEffectComponent = {
+    component = "SoundEffectComponent",
+    effects = {
+      impact = { volume = 0.55, score = [[
+        tempo 300
+        meter 1/8
+        instrument triangle
+        | [c3/32 g2/32] c2/16 |
+      ]] }
+    }
+  },
   TimerComponent = {
     component = "TimerComponent",
     active = true,
@@ -50,12 +61,14 @@ function update(deltaTime)
   ignoreCollisionsWith(id, {"player"})
 
   if getCollidedEntity(id, {"wall_h", "wall_v"}) then
+    playSoundEffect("impact")
     destroySelf()
     return
   end
 
   local seen = {}
   local target = getCollidedEntity(id, {"box", "ball"})
+  if target then playSoundEffect("impact") end
   
   local count = 0
   while target and not seen[target] and count < 10 do

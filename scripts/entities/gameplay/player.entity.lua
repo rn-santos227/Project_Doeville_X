@@ -99,6 +99,24 @@ components = {
     rotation = true
   },
   
+  SoundEffectComponent = {
+    component = "SoundEffectComponent",
+    effects = {
+      fire = { volume = 0.65, score = [[
+        tempo 300
+        meter 1/4
+        instrument bright
+        | [e5/16 b4/16 e4/16 b3/16] |
+      ]] },
+      reload = { volume = 0.48, score = [[
+        tempo 240
+        meter 1/4
+        instrument pluck
+        | [g4/16 c5/16] e5/8 |
+      ]] }
+    }
+  },
+
   MotionComponent = {
     component = "MotionComponent",
     active = true,
@@ -132,6 +150,7 @@ function action_1()
 
     local spawnDist = 33
     spawn(8 + dx * spawnDist, 8 + dy * spawnDist, dx * 800, dy * 800, facing)
+    playSoundEffect("fire")
     subtractNumericValue("player", "ammo", 1)
     ammo = ammo - 1
     fire_timer = fire_rate
@@ -159,6 +178,7 @@ function update()
     reload_timer = reload_timer - deltaTime
     if reload_timer <= 0 then
       setNumericValue("player", "ammo", max_ammo)
+      playSoundEffect("reload")
     end
   end
 

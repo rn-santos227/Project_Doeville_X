@@ -7,7 +7,7 @@ components = {
   TextComponent = {
     component = "TextComponent",
     class = "instructions",
-    text = "Space: +1    S: Save    L: Load    Esc: Quit",
+    text = "Space/A: +1    S/X: Save    L/Y: Load",
     active = true
   }
 }

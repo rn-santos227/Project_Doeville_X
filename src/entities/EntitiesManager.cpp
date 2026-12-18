@@ -128,19 +128,7 @@ namespace Project::Entities {
         physicsSystem.addStaticCollider(box);
       }
 
-      size_t key = mask.to_ullong();
-      size_t archIndex;
-      auto lookup = archetypeLookup.find(key);
-      if (lookup == archetypeLookup.end()) {
-        archIndex = archetypes.size();
-        archetypes.emplace_back();
-        archetypeKeys.push_back(key);
-        archetypeLookup[key] = archIndex;
-      } else {
-        archIndex = lookup->second;
-      }
-      archetypes[archIndex].add(entRef.get());
-      entityArchetypes[finalId] = archIndex;
+      addToArchetype(*entRef, mask.to_ullong());
     }
 
     std::string group = objects[finalId]->getGroup();
@@ -176,6 +164,7 @@ namespace Project::Entities {
           componentArrays[type].remove(comp);
           switch (type) {
             case Project::Components::ComponentType::BEHAVIOR:
+              comp->onDetach();
               behaviorSystem.remove(static_cast<Project::Components::BehaviorComponent*>(comp));
               break;
             case Project::Components::ComponentType::MOTION:
@@ -216,12 +205,55 @@ namespace Project::Entities {
       ids.erase(std::remove(ids.begin(), ids.end(), id), ids.end());
     }
     disposableSeenInCamera.erase(id);
+    removeFromArchetype(id, entRaw);
     ObjectsManager<Entity>::remove(id);
+  }
 
+  void EntitiesManager::registerBehaviorComponent(Entity& entity, Project::Components::BehaviorComponent* component) {
+    const auto it = objects.find(entity.getEntityID());
+    if (it == objects.end() || it->second.get() != &entity) return;
+
+    auto& storage = componentArrays[Project::Components::ComponentType::BEHAVIOR];
+    storage.reserve(Constants::MAX_MEMORY_SPACE);
+    storage.add(component);
+    behaviorSystem.add(component);
+  }
+
+  void EntitiesManager::unregisterBehaviorComponent(Entity& entity, Project::Components::BehaviorComponent* component) {
+    const auto it = objects.find(entity.getEntityID());
+    if (it == objects.end() || it->second.get() != &entity) return;
+
+    componentArrays[Project::Components::ComponentType::BEHAVIOR].remove(component);
+    behaviorSystem.remove(component);
+  }
+
+  void EntitiesManager::addToArchetype(Entity& entity, size_t key) {
+    const auto [it, inserted] = archetypeLookup.try_emplace(key, archetypes.size());
+    if (inserted) {
+      archetypes.emplace_back();
+      archetypeKeys.push_back(key);
+    }
+    archetypes[it->second].add(&entity);
+    entityArchetypes[entity.getEntityID()] = it->second;
+  }
+
+  void EntitiesManager::refreshArchetype(Entity& entity) {
+    const auto it = objects.find(entity.getEntityID());
+    if (it == objects.end() || it->second.get() != &entity) return;
+
+    std::bitset<Constants::BIT_64> mask;
+    for (const auto& name : entity.listComponentNames()) {
+      if (const auto* component = entity.getComponent(name)) mask.set(static_cast<size_t>(component->getType()));
+    }
+    removeFromArchetype(entity.getEntityID(), &entity);
+    addToArchetype(entity, mask.to_ullong());
+  }
+
+  void EntitiesManager::removeFromArchetype(const std::string& id, Entity* entity) {
     auto archIt = entityArchetypes.find(id);
     if (archIt != entityArchetypes.end()) {
       size_t idx = archIt->second;
-      archetypes[idx].remove(entRaw);
+      archetypes[idx].remove(entity);
       if (archetypes[idx].entities.empty()) {
         size_t last = archetypes.size() - 1;
         size_t key = archetypeKeys[idx];
@@ -268,6 +300,7 @@ namespace Project::Entities {
 
     entityIndices.clear();
     entityGroups.clear();
+    behaviorSystem.clear();
     motionSystem.clear();
     physicsSystem.clear();
     renderSystem.clear();
@@ -444,6 +477,10 @@ namespace Project::Entities {
     scheduler.addSystem(Components::PHYSICS, &physicsSystem, {Components::MOTION});
     scheduler.addSystem(Components::RENDER, &renderSystem, {Components::PHYSICS});
     componentArrays.clear();
+    archetypes.clear();
+    archetypeLookup.clear();
+    archetypeKeys.clear();
+    entityArchetypes.clear();
   }
 
   std::vector<std::shared_ptr<Entity>> EntitiesManager::getEntitiesByGroup(const std::string& group) {

@@ -5,7 +5,7 @@
 #include "DimensionMode.h"
 
 #include <string>
-#include <SDL2/SDL.h>
+#include <SDL.h>
 
 #include "libraries/constants/ColorConstants.h"
 #include "libraries/constants/TimeConstants.h"

@@ -85,6 +85,8 @@ namespace Project::Core {
       logsManager.logError("Failed to initialize SDL platform.");
       throw EngineException("SDL initialization failed", Project::Utilities::ErrorCategory::SDL);
     }
+    keyHandler->initialize();
+    if (auto* audio = platform->getMusicOutput()) audio->loadSettings(logsManager);
 
     if (!(IMG_Init(IMG_INIT_PNG) & IMG_INIT_PNG)) {
       logsManager.logError("Failed to initialize SDL_image for PNG: " + std::string(IMG_GetError()));

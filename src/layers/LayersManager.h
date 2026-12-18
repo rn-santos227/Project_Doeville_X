@@ -45,6 +45,7 @@ namespace Project::Layers {
     std::shared_ptr<Project::Entities::EntitiesManager> getLayer(LayerCategory category);
     std::shared_ptr<Project::Entities::EntitiesManager> getFirstLayer();
     std::shared_ptr<Project::Entities::EntitiesManager> getLastLayer();
+    const std::vector<Layer>& getLayers() const { return layers; }
     
     std::shared_ptr<Project::Entities::Entity> findEntity(const std::string& name);
     void setGameState(Project::States::GameState* state);

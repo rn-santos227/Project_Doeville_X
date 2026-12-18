@@ -7,6 +7,7 @@
 
 #include "platform/Platform.h"
 #include "platform/renderer/RendererAPI.h"
+#include "platform/sdl/MusicOutput.h"
 #include "utilities/logs_manager/LogsManager.h"
 
 namespace Project::Platform {
@@ -17,6 +18,7 @@ namespace Project::Platform {
 
     SDL_Renderer* getRenderer() const override;
     SDL_Window* getWindow() const override;
+    Project::Music::MusicOutput* getMusicOutput() override { return &music; }
 
     bool init(const std::string& title, int width, int height, bool fullscreen, bool vsync, bool useOpenGL) override;
     void present() override;    
@@ -32,6 +34,7 @@ namespace Project::Platform {
   private:
     Project::Utilities::LogsManager& logsManager;
     std::unique_ptr<RendererAPI> rendererAPI;
+    Project::Music::MusicOutput music;
 
     SDL_Window* window;
     SDL_Renderer* renderer;

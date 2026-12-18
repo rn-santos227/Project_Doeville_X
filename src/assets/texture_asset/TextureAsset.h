@@ -27,7 +27,9 @@ namespace Project::Assets {
       const std::string& assetName = Project::Libraries::Constants::EMPTY_STRING
     ) override;
 
+    bool loadImported(const std::string& id, const std::string& path);
     SDL_Texture* getTexture() const { return data.texture; }
+    const SDL_Rect& getSourceRect() const { return sourceRect; }
     int getWidth() const { return textureData.width; }
     int getHeight() const { return textureData.height; }
     float getScale() const { return textureData.scale; }
@@ -37,7 +39,9 @@ namespace Project::Assets {
     bool setColorHex(const std::string& hex);
     
   private:
+    bool loadImage();
     TextureAssetData textureData;
+    SDL_Rect sourceRect{};
   };
 }
 

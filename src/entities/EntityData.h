@@ -14,6 +14,7 @@ namespace Project::Entities {
     float z{0.0f};
     bool active{true};
     bool global{false};
+    bool scenePersistent{false};
   };
 }
 

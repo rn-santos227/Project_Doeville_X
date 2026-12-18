@@ -1,0 +1,169 @@
+"""Build and package Lua projects using an existing Doeville launcher."""
+
+import argparse
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import tempfile
+import uuid
+from zipfile import ZIP_DEFLATED, ZipFile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WINDOWS = os.name == "nt"
+EXE_SUFFIX = ".exe" if WINDOWS else ""
+
+
+@dataclass(frozen=True)
+class Project:
+  root: Path
+  metadata: dict
+  id: str
+  version: str
+  config: Path
+
+  @property
+  def name(self):
+    return f"{self.id}-{self.version}"
+
+
+def load_project(path):
+  path = path.resolve()
+  manifest = path / "project.json" if path.is_dir() else path
+  data = json.loads(manifest.read_text(encoding="utf-8"))
+  if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != 1:
+    raise ValueError("project.json must use schema_version 1")
+
+  project_id = data.get("id")
+  if not isinstance(project_id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", project_id):
+    raise ValueError("Project id must have 1–63 lowercase letters, digits, or hyphens and start with a letter or digit")
+  if re.fullmatch(r"(con|prn|aux|nul|com[1-9]|lpt[1-9])", project_id):
+    raise ValueError(f"Project id is a reserved filename: {project_id}")
+
+  version = data.get("version")
+  if not isinstance(version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?", version):
+    raise ValueError("Project version must use major.minor.patch, with an optional suffix")
+
+  config = data.get("config", "config.ini")
+  if not isinstance(config, str) or not config or Path(config).is_absolute():
+    raise ValueError("Project config must be a relative file path")
+  config_path = (manifest.parent / config).resolve()
+  try:
+    config_path.relative_to(manifest.parent)
+  except ValueError as error:
+    raise ValueError("Project config must be inside the project directory") from error
+  if not config_path.is_file():
+    raise ValueError(f"Project config file is missing: {config_path}")
+  if not (manifest.parent / "scripts").is_dir():
+    raise ValueError(f"Project scripts directory is missing: {manifest.parent / 'scripts'}")
+  return Project(manifest.parent, data, project_id, version, config_path)
+
+
+def copy_content(source, destination, exclude=()):
+  def ignore(directory, names):
+    skipped = set(exclude) if Path(directory) == source else set()
+    for name in set(names) - skipped:
+      if (Path(directory) / name).is_symlink():
+        raise ValueError(f"Project content must be a regular file or directory: {Path(directory) / name}")
+    return skipped
+
+  if source.is_symlink():
+    raise ValueError(f"Project content directory cannot be a symlink: {source}")
+  shutil.copytree(source, destination, dirs_exist_ok=True, ignore=ignore)
+
+
+def stage(project, engine, destination):
+  destination.mkdir()
+  shutil.copy2(engine, destination / (project.id + EXE_SUFFIX))
+  metadata = {**project.metadata, "config": "config.ini"}
+  (destination / "project.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+  shutil.copy2(project.config, destination / "config.ini")
+  copy_content(project.root / "scripts", destination / "scripts")
+
+  resources = destination / "resources"
+  (resources / "style").mkdir(parents=True)
+  for folder in ("fonts", "system"):
+    copy_content(ROOT / "resources" / folder, resources / folder)
+  project_resources = project.root / "resources"
+  if project_resources.exists():
+    copy_content(project_resources, resources, exclude=("logs",))
+
+  if WINDOWS:
+    subprocess.run([
+      "cmake", f"-Dengine={engine}", f"-Ddestination={destination}",
+      "-P", str(ROOT / "cmake" / "BundleWindowsRuntime.cmake"),
+    ], check=True)
+
+
+def prepare_output(project, output):
+  parent = output.parent.resolve()
+  for folder in ("scripts", "resources"):
+    source = (project.root / folder).resolve()
+    if parent == source or source in parent.parents:
+      raise ValueError(f"Output must be outside the project content directory: {source}")
+  parent.mkdir(parents=True, exist_ok=True)
+  return parent / output.name
+
+
+def build(project, engine, output):
+  if output is None:
+    output = ROOT / "build" / "projects" / f"{project.name}-{uuid.uuid4().hex[:8]}"
+  output = prepare_output(project, output)
+  if output.exists() or output.is_symlink():
+    raise ValueError(f"Build destination already exists: {output}")
+  with tempfile.TemporaryDirectory(prefix=".stage-", dir=output.parent) as temporary:
+    staged = Path(temporary) / project.id
+    stage(project, engine, staged)
+    staged.rename(output)
+  return output / (project.id + EXE_SUFFIX)
+
+
+def package(project, engine, output):
+  if output is None:
+    output = ROOT / "dist" / f"{project.name}-{platform.system().lower()}.zip"
+  if output.suffix.lower() != ".zip":
+    raise ValueError("Package output must have a .zip extension")
+  output = prepare_output(project, output)
+  with tempfile.TemporaryDirectory(prefix=".package-", dir=output.parent) as temporary:
+    bundle = Path(temporary) / project.name
+    stage(project, engine, bundle)
+    archive_path = Path(temporary) / "project.zip"
+    with ZipFile(archive_path, "w", compression=ZIP_DEFLATED) as archive:
+      for entry in sorted(bundle.rglob("*")):
+        archive.write(entry, entry.relative_to(bundle.parent))
+    archive_path.replace(output)
+  return output
+
+
+def main():
+  parser = argparse.ArgumentParser(description=__doc__)
+  commands = parser.add_subparsers(dest="command", required=True)
+  for command, help_text in (("build", "stage a runnable project"), ("package", "create a project ZIP")):
+    options = commands.add_parser(command, help=help_text)
+    options.add_argument("project", type=Path, help="project directory or manifest path")
+    options.add_argument("--engine", type=Path, default=ROOT / "build" / "desktop" / "bin"
+                         / "RelWithDebInfo" / ("project_doeville_x" + EXE_SUFFIX),
+                         help="existing native Doeville launcher")
+    options.add_argument("--output", type=Path, help="new build directory or ZIP path")
+  args = parser.parse_args()
+  try:
+    project = load_project(args.project)
+    engine = args.engine.resolve()
+    if not engine.is_file():
+      raise ValueError(f"Engine executable is missing: {engine}. Build the engine or pass --engine.")
+    if not WINDOWS and not os.access(engine, os.X_OK):
+      raise ValueError(f"Engine file is not executable: {engine}")
+    command = build if args.command == "build" else package
+    output = command(project, engine, args.output)
+  except (OSError, ValueError, subprocess.CalledProcessError) as error:
+    parser.exit(1, f"{parser.prog}: {error}\n")
+  print(output)
+
+
+if __name__ == "__main__":
+  main()

@@ -19,6 +19,16 @@ The executable and runtime data are under `build/desktop/bin/RelWithDebInfo/`.
 See [Running the engine](docs/RUNNING.md) for platform setup, launch options,
 and sample game controls.
 
+Use the engine executable to build and package a standalone Lua project.
+
+```sh
+python -B tools/game_project.py build projects/starter
+python -B tools/game_project.py package projects/starter
+```
+
+See [Standalone Lua projects](docs/PROJECTS.md) for the manifest, output paths,
+and packaging the bundled sample.
+
 See [Lua entity behaviors](docs/AI_BEHAVIORS.md) for assigning reusable AI scripts.
 See [Writing music in Lua](docs/MUSIC.md) for the text score format and playback commands.
 
@@ -61,6 +71,8 @@ movement settings, and body types.
 | tools/ | Portable build support |
 | tests/ | Tooling regression tests |
 | config.ini | Window, rendering, paths, and engine settings |
+| project.json | Standalone project manifest for the bundled sample |
+| projects/starter/ | Minimal standalone Lua project |
 | packages.json | Dependency versions, download URLs, and checksums |
 | lib/, build/, bin/, cache/ | Local dependencies and generated data |
 

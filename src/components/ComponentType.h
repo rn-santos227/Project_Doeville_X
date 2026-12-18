@@ -25,6 +25,7 @@ namespace Project::Components {
     TIMER,
     TRANSFORM,
     VISION,
+    SOUND_EFFECT,
     UNKNOWN
   };
 }

@@ -42,6 +42,8 @@ namespace Project::Components {
       {Components::PHYSICS_COMPONENT, ComponentType::PHYSICS},
       {Components::PORTAL, ComponentType::PORTAL},
       {Components::PORTAL_COMPONENT, ComponentType::PORTAL},
+      {Components::SOUND_EFFECT, ComponentType::SOUND_EFFECT},
+      {Components::SOUND_EFFECT_COMPONENT, ComponentType::SOUND_EFFECT},
       {Components::SPAWNER, ComponentType::SPAWNER},
       {Components::SPAWNER_COMPONENT, ComponentType::SPAWNER},
       {Components::TEXT, ComponentType::TEXT},

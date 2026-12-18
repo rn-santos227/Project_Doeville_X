@@ -3,6 +3,7 @@
 #include "utilities/exception/EngineException.h"
 
 #include <lua.hpp>
+#include <string_view>
 #include <vector>
 #include <unordered_map>
 
@@ -73,6 +74,10 @@ namespace Project::Services {
       const std::string scriptName = entry.path().filename().string();
 
       if (scriptName.find(Constants::SCRIPT_LUA_SUFFIX) == std::string::npos) continue;
+      // Behavior modules are loaded only when an entity assigns them.
+      const std::string_view behaviorSuffix = Constants::LUA_BEHAVIOR_SUFFIX;
+      if (scriptName.size() >= behaviorSuffix.size() &&
+          std::string_view(scriptName).substr(scriptName.size() - behaviorSuffix.size()) == behaviorSuffix) continue;
 
       ScriptCategory category = determineScriptType(scriptName);
       if (logsManager.checkAndLogError(category == ScriptCategory::INVALID, "Invalid script type for file: " + scriptPath)) {

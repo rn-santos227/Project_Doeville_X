@@ -5,6 +5,7 @@
 
 #include <string>
 #include <unordered_map>
+#include <utility>
 
 #include "components/BaseComponent.h"
 
@@ -36,9 +37,12 @@ namespace Project::Components {
     void multiply(const std::string& name, float amount);
     void divide(const std::string& name, float amount);
     bool has(const std::string& name) const;
+    using Values = std::unordered_map<std::string, NumericData>;
+    const Values& getValues() const { return values; }
+    void restoreValues(Values snapshot) { values = std::move(snapshot); }
 
   private:
-    std::unordered_map<std::string, NumericData> values;
+    Values values;
     Project::Entities::Entity* owner = nullptr;
   };
 }

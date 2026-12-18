@@ -22,6 +22,7 @@ end
 | `scene.spawn(template, id [, x, y, layer])` | Creates a scene-local entity using a registered Lua entity template. Returns the supplied ID or `nil, error`. The layer defaults to the first layer when the state uses layers. |
 | `scene.save(slot)` | Writes the current state's managed entities to the slot. Returns `true` or `nil, error`. |
 | `scene.load(slot)` | Restores the slot into the current state. Returns `true` on success, `false` for an empty slot, or `nil, error`. |
+| `scene.loadAuthored(name)` | Loads `scenes/<name>.scene` for the current state. Returns `true`, `false` if the file is missing, or `nil, error`. |
 
 Use an explicit, unique ID for each managed entity. IDs are case-sensitive
 and accept up to 128 ASCII letters, digits, dots, underscores, or hyphens.
@@ -41,6 +42,10 @@ selected runtime directory. Slot names accept up to 64 ASCII letters,
 digits, underscores, or hyphens. Saves are scoped to the named game state.
 The engine validates the format and version before applying a snapshot.
 Saving writes a temporary file and replaces the slot after the write succeeds.
+
+Authored scene files use the same format and are staged by the project build
+and package commands. The starter opens its authored scene when it has no
+usable player save. [Open it in the scene editor](EDITOR.md).
 
 The starter's slot shows the stable ID and persisted counter.
 

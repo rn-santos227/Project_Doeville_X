@@ -5,7 +5,13 @@ Then use the same executable to build or package any Lua project. The starter
 opens a window with a Lua-defined counter. Press **Space** to increment it,
 **S** to save, **L** to reload, or **Esc** to quit. It automatically restores
 the last saved count when you reopen the same runtime folder. See
-[Scene files and save slots](SCENES.md) for the Lua API.
+[Scene files and save slots](SCENES.md) for the Lua API. The grass preview
+uses a registered texture, described in [Importing assets](ASSETS.md).
+Use the [scene editor](EDITOR.md) to edit its starting layout.
+Press **Tab** or gamepad **Start** to open [Controls](INPUT.md) and change
+the starter's keyboard and gamepad bindings.
+The starter plays a streamed WAV-backed theme and a sampled counter effect.
+Press **M** or click the **left stick** to open the [Audio settings](AUDIO.md).
 
 ```sh
 python -B tools/game_project.py build projects/starter

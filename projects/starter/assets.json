@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "assets": {
+    "starter.grass": {
+      "type": "texture",
+      "source": "artwork/grass.png",
+      "sha256": "440cad81c321e74ae2d27b4ab05734659eda5316dc7e8cabe22839406074fbf9"
+    },
+    "starter.theme": {
+      "type": "music",
+      "source": "audio/theme.wav",
+      "sha256": "8de4d600a15bb811dcca3ef3504afb87ded1c1cacc536af2399fbabce0079575"
+    },
+    "starter.tick": {
+      "type": "sound",
+      "source": "audio/tick.wav",
+      "sha256": "aebfed829f3ca29cb904dda091867bf7c8503a67048722291fde705968249323"
+    }
+  }
+}

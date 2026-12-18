@@ -14,6 +14,20 @@ namespace Project::Components {
   using Project::Utilities::LogsManager;
   Project::Handlers::CameraHandler* VisionComponent::cameraHandler = nullptr;
 
+  namespace {
+    SDL_FPoint sightCenter(const Project::Entities::Entity* entity, SDL_FPoint position) {
+      if (entity) {
+        if (const auto* box = entity->getBoundingBoxComponent()) {
+          const auto bounds = box->getProxyAABB();
+          if (bounds.w > 0.0f || bounds.h > 0.0f) {
+            return {bounds.x + bounds.w * 0.5f, bounds.y + bounds.h * 0.5f};
+          }
+        }
+      }
+      return position;
+    }
+  }
+
   void VisionComponent::setCameraHandler(Project::Handlers::CameraHandler* handler) {
     cameraHandler = handler;
   }
@@ -71,15 +85,7 @@ namespace Project::Components {
   void VisionComponent::setEntityPosition(float x, float y) {
     // Resolve the center after all components have been attached, including
     // local collider offsets and rotation. Lua table iteration order varies.
-    SDL_FPoint center{x, y};
-    if (owner) {
-      if (auto* box = owner->getBoundingBoxComponent()) {
-        const auto bounds = box->getProxyAABB();
-        if (bounds.w > 0.0f || bounds.h > 0.0f) {
-          center = {bounds.x + bounds.w * 0.5f, bounds.y + bounds.h * 0.5f};
-        }
-      }
-    }
+    const auto center = sightCenter(owner, {x, y});
     data.position = {center.x + data.offsetX, center.y + data.offsetY};
   }
 
@@ -91,6 +97,21 @@ namespace Project::Components {
 
   bool VisionComponent::canSee(const Project::Entities::Entity* target) const {
     return std::find(visibleEntities.begin(), visibleEntities.end(), target) != visibleEntities.end();
+  }
+
+  bool VisionComponent::hasLineOfSight(const Project::Entities::Entity& observer,
+      const Project::Entities::Entity& target, float range) {
+    const auto* manager = observer.getEntitiesManager();
+    if (!manager || target.getEntitiesManager() != manager || !std::isfinite(range) || range < 0.0f) return false;
+
+    const auto start = sightCenter(&observer, {observer.getX(), observer.getY()});
+    const auto end = sightCenter(&target, {target.getX(), target.getY()});
+    const float dx = end.x - start.x, dy = end.y - start.y;
+    const float distance = std::hypot(dx, dy);
+    if (!std::isfinite(distance) || distance > range) return false;
+    if (distance == 0.0f) return true;
+    const auto hit = castRay(*manager, &observer, &target, start, {dx / distance, dy / distance}, distance);
+    return hit.distance == distance;
   }
 
   void VisionComponent::renderMask(SDL_Renderer* target) {
@@ -142,26 +163,18 @@ namespace Project::Components {
     SDL_SetRenderDrawBlendMode(target, previousBlend);
   }
 
-  std::pair<SDL_FPoint, Project::Entities::Entity*> VisionComponent::castSingleRay(float angleDegrees) {
+  VisionComponent::RayHit VisionComponent::castRay(const Project::Entities::EntitiesManager& manager,
+      const Project::Entities::Entity* observer, const Project::Entities::Entity* ignoredTarget,
+      SDL_FPoint start, SDL_FPoint direction, float distance) {
     using namespace Project::Libraries::Constants;
-    float rad = angleDegrees * DEG_TO_RAD;
-    float dx = std::cos(rad);
-    float dy = std::sin(rad);
-
-    SDL_FPoint end{data.position.x + dx * data.radius, data.position.y + dy * data.radius};
-    float closest = data.radius;
-    Project::Entities::Entity* hitEntity = nullptr;
-
-    if (!entitiesManager) return {end, nullptr};
-
-    float origin[2] = {data.position.x, data.position.y};
-    float dir[2] = {dx, dy};
+    const float dx = direction.x, dy = direction.y;
+    const float origin[2] = {start.x, start.y};
+    const float dir[2] = {dx, dy};
+    RayHit hit{{start.x + dx * distance, start.y + dy * distance}, nullptr, distance};
 
     auto recordHit = [&](float t, Project::Entities::Entity* entity) {
-      if (t >= 0.0f && t < closest) {
-        closest = t;
-        end = {origin[0] + dir[0] * t, origin[1] + dir[1] * t};
-        hitEntity = entity;
+      if (t >= 0.0f && t < hit.distance) {
+        hit = {{origin[0] + dir[0] * t, origin[1] + dir[1] * t}, entity, t};
       }
     };
     auto castEdge = [&](SDL_FPoint a, SDL_FPoint b, Project::Entities::Entity* entity) {
@@ -174,9 +187,10 @@ namespace Project::Components {
       if (u >= 0.0f && u <= 1.0f) recordHit(t, entity);
     };
 
-    for (auto* base : entitiesManager->getComponentArray(ComponentType::BOUNDING_BOX)) {
+    for (auto* base : manager.getComponentArray(ComponentType::BOUNDING_BOX)) {
       auto* box = dynamic_cast<BoundingBoxComponent*>(base);
-      if (!box || !box->isActive() || !box->isSolid() || box->getOwner() == owner ||
+      if (!box || !box->isActive() || !box->isSolid() || box->getOwner() == observer ||
+          (ignoredTarget && box->getOwner() == ignoredTarget) ||
           (box->getOwner() && !box->getOwner()->isActive())) continue;
       for (const auto& rect : box->getOrientedBoxes()) {
         for (int i = 0; i < 4; ++i) {
@@ -206,9 +220,10 @@ namespace Project::Components {
       }
     }
 
-    for (auto* base : entitiesManager->getComponentArray(ComponentType::GRAPHICS)) {
+    for (auto* base : manager.getComponentArray(ComponentType::GRAPHICS)) {
       auto* gfx = dynamic_cast<GraphicsComponent*>(base);
-      if (!gfx || !gfx->isActive() || !gfx->isOccluder() || gfx->getOwner() == owner) continue;
+      if (!gfx || !gfx->isActive() || !gfx->isOccluder() || gfx->getOwner() == observer ||
+          (ignoredTarget && gfx->getOwner() == ignoredTarget)) continue;
       if (auto* entity = gfx->getOwner()) {
         if (!entity->isActive()) continue;
         // A solid collider already supplies its actual shape above.
@@ -216,18 +231,13 @@ namespace Project::Components {
         if (box && box->isActive() && box->isSolid()) continue;
       }
       float t;
-      if (rayIntersectsAABB(origin, dir, gfx->getBoundingBox(), t) &&
-          t > ANGLE_0_DEG && t < closest) {
-        closest = t;
-        end = {origin[0] + dir[0] * t, origin[1] + dir[1] * t};
-        hitEntity = gfx->getOwner();
-      }
+      if (rayIntersectsAABB(origin, dir, gfx->getBoundingBox(), t) && t > ANGLE_0_DEG) recordHit(t, gfx->getOwner());
     }
 
-    return {end, hitEntity};
+    return hit;
   }
 
-  bool VisionComponent::rayIntersectsAABB(const float origin[2], const float dir[2], const SDL_FRect& rect, float& outT) const {
+  bool VisionComponent::rayIntersectsAABB(const float origin[2], const float dir[2], const SDL_FRect& rect, float& outT) {
     using namespace Project::Libraries::Constants;
     float tmin = ANGLE_0_DEG;
     float tmax = RAYCAST_MAX_DISTANCE;
@@ -270,9 +280,15 @@ namespace Project::Components {
     // Indexing includes both cone boundaries and never duplicates a circle's
     // closing ray or loops forever for a zero ray count / zero cone angle.
     for (int i = 0; i < count; ++i) {
-      auto [pt, hit] = castSingleRay(startAngle + step * i);
-      endpoints.emplace_back(pt);
-      if (hit && hit != owner) unique.insert(hit);
+      const float angle = (startAngle + step * i) * DEG_TO_RAD;
+      const SDL_FPoint direction{std::cos(angle), std::sin(angle)};
+      if (entitiesManager) {
+        const auto hit = castRay(*entitiesManager, owner, nullptr, data.position, direction, data.radius);
+        endpoints.emplace_back(hit.endpoint);
+        if (hit.entity && hit.entity != owner) unique.insert(hit.entity);
+      } else {
+        endpoints.push_back({data.position.x + direction.x * data.radius, data.position.y + direction.y * data.radius});
+      }
     }
     visibleEntities.assign(unique.begin(), unique.end());
   }

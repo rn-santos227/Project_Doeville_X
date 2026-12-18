@@ -10,8 +10,8 @@
 #include <utility>
 #include <vector>
 
-#include <SDL2/SDL.h>
-#include <SDL2/SDL_image.h>
+#include <SDL.h>
+#include <SDL_image.h>
 
 #include "components/camera_component/CameraComponent.h"
 #include "entities/ChunkSize.h"

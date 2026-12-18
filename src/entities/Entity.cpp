@@ -158,6 +158,12 @@ namespace Project::Entities {
   void Entity::addComponent(const std::string& componentName, ComponentPtr component) {
     if (!component) return;
 
+    if (dynamic_cast<Components::BehaviorComponent*>(getComponent(componentName))) {
+      removeComponent(componentName);
+    }
+    auto* behavior = dynamic_cast<Components::BehaviorComponent*>(component.get());
+    if (behavior) behavior->setEntityReference(this);
+
     if (auto* bboxComp = dynamic_cast<Components::BoundingBoxComponent*>(component.get())) {
       bboxComp->setEntityReference(this);
       bbox = bboxComp;
@@ -245,7 +251,10 @@ namespace Project::Entities {
     }
     if (entitiesManager) {
       auto* compPtr = components[componentName].get();
-      if (auto* motion = dynamic_cast<Components::MotionComponent*>(compPtr)) {
+      if (behavior) {
+        entitiesManager->registerBehaviorComponent(*this, behavior);
+        entitiesManager->refreshArchetype(*this);
+      } else if (auto* motion = dynamic_cast<Components::MotionComponent*>(compPtr)) {
         entitiesManager->getMotionSystem().add(motion);
       } else if (auto* phys = dynamic_cast<Components::PhysicsComponent*>(compPtr)) {
         entitiesManager->getPhysicsSystem().add(phys);
@@ -260,6 +269,8 @@ namespace Project::Entities {
     if (it == components.end()) return;
 
     auto* ptr = it->second.get();
+    auto* behavior = dynamic_cast<Components::BehaviorComponent*>(ptr);
+    if (behavior) behavior->onDetach();
 
     if (ptr == bbox) {
       if (entitiesManager && !physics) {
@@ -280,7 +291,9 @@ namespace Project::Entities {
     }
 
     if (entitiesManager) {
-      if (auto* motion = dynamic_cast<Components::MotionComponent*>(ptr)) {
+      if (behavior) {
+        entitiesManager->unregisterBehaviorComponent(*this, behavior);
+      } else if (auto* motion = dynamic_cast<Components::MotionComponent*>(ptr)) {
         entitiesManager->getMotionSystem().remove(motion);
       } else if (auto* phys = dynamic_cast<Components::PhysicsComponent*>(ptr)) {
         entitiesManager->getPhysicsSystem().remove(phys);
@@ -289,8 +302,10 @@ namespace Project::Entities {
       }
     }
 
+    const bool removedBehavior = behavior != nullptr;
     components.erase(it);
     componentOrder.erase(std::remove(componentOrder.begin(), componentOrder.end(), componentName), componentOrder.end());
+    if (removedBehavior && entitiesManager) entitiesManager->refreshArchetype(*this);
   }
 
   bool Entity::hasComponent(const std::string& componentName) const {

@@ -20,6 +20,7 @@ See [Running the engine](docs/RUNNING.md) for platform setup, launch options,
 and sample game controls.
 
 See [Lua entity behaviors](docs/AI_BEHAVIORS.md) for assigning reusable AI scripts.
+See [Writing music in Lua](docs/MUSIC.md) for the text score format and playback commands.
 
 ## Existing Make targets
 

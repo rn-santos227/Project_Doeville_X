@@ -89,6 +89,7 @@ namespace Project::Platform {
   }
 
   void SDLPlatform::cleanup() {
+    music.close();
     if (renderer) {
       SDL_DestroyRenderer(renderer);
       renderer = nullptr;

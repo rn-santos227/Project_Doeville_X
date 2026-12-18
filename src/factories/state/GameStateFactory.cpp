@@ -4,6 +4,8 @@
 #include <string>
 
 #include "bindings/LuaBindings.h"
+#include "bindings/LuaInputBindings.h"
+#include "bindings/LuaAudioBindings.h"
 #include "factories/layer/LayersFactory.h"
 #include "libraries/categories/Categories.h"
 #include "libraries/keys/Keys.h"
@@ -27,8 +29,12 @@ namespace Project::Factories {
   namespace Keys = Project::Libraries::Keys;
   namespace Layers = Project::Libraries::Categories::Layers;
 
-  GameStateFactory::GameStateFactory(LogsManager& logsManager, Platform& platform, ResourcesHandler& resourcesHandler, GameStateManager& gameStateManager, EntitiesFactory& entitiesFactory, LayersFactory& layersFactory)
-    : logsManager(logsManager), platform(platform), gameStateManager(gameStateManager), resourcesHandler(resourcesHandler), entitiesFactory(entitiesFactory), layersFactory(layersFactory) {}
+  GameStateFactory::GameStateFactory(LogsManager& logsManager, Platform& platform, ResourcesHandler& resourcesHandler,
+      GameStateManager& gameStateManager, EntitiesFactory& entitiesFactory, LayersFactory& layersFactory,
+      Project::Handlers::KeyHandler& keyHandler, Project::Assets::AssetsManager& assetsManager)
+    : logsManager(logsManager), resourcesHandler(resourcesHandler), gameStateManager(gameStateManager),
+      entitiesFactory(entitiesFactory), layersFactory(layersFactory), platform(platform), keyHandler(keyHandler),
+      assetsManager(assetsManager) {}
 
   bool GameStateFactory::createStateFromLua(SDL_Renderer* renderer, const std::string& scriptPath) {
     auto newState = std::make_unique<GameState>(renderer, logsManager, resourcesHandler);
@@ -42,6 +48,8 @@ namespace Project::Factories {
     newState->registerLuaFunctions(&platform);
     
     lua_State* L = newState->getLuaState();
+    Project::Bindings::LuaBindings::registerInput(L, keyHandler);
+    if (auto* audio = platform.getMusicOutput()) Project::Bindings::LuaBindings::registerAudio(L, *audio, assetsManager, logsManager);
     lua_getglobal(L, Keys::STATE_NAME);
 
     if (!lua_isstring(L, -1)) {

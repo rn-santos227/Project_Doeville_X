@@ -1,6 +1,7 @@
 #include "LuaStateWrapper.h"
 
 #include <cmath>
+#include <utility>
 
 #include "libraries/constants/Constants.h"
 #include "libraries/keys/Keys.h"
@@ -114,32 +115,43 @@ namespace Project::Utilities {
     functionRefCache.clear();
 
     auto cacheIt = compiledScriptCache.find(scriptPath);
-    int status = LUA_OK;
-    if (cacheIt != compiledScriptCache.end()) {
-      const auto& bytecode = cacheIt->second;
-      status = luaL_loadbuffer(luaState, bytecode.data(), bytecode.size(), scriptPath.c_str());
-    } else {
+    if (cacheIt == compiledScriptCache.end()) {
       std::vector<char> bytecode;
       if (persistentBytecodeCache.getData(scriptPath, bytecode)) {
-        compiledScriptCache[scriptPath] = bytecode;
-        status = luaL_loadbuffer(luaState, bytecode.data(), bytecode.size(), scriptPath.c_str());
-      } else {
-        status = luaL_loadfile(luaState, scriptPath.c_str());
-        if (status == LUA_OK) {
-          auto writer = [](lua_State*, const void* p, size_t sz, void* ud) -> int {
-            auto* buffer = static_cast<std::vector<char>*>(ud);
-            const char* cp = static_cast<const char*>(p);
-            buffer->insert(buffer->end(), cp, cp + sz);
-            return 0;
-          };
+        cacheIt = compiledScriptCache.emplace(scriptPath, std::move(bytecode)).first;
+      }
+    }
 
-          std::vector<char> newBytecode;
-          if (lua_dump(luaState, writer, &newBytecode, 0) == 0) {
-            compiledScriptCache[scriptPath] = newBytecode;
-            persistentBytecodeCache.setData(scriptPath, newBytecode);
-          } else {
-            logsManager.logError("Failed to dump bytecode for " + scriptPath);
-          }
+    int status = LUA_OK;
+    bool loadedBytecode = false;
+    if (cacheIt != compiledScriptCache.end()) {
+      const auto& bytecode = cacheIt->second;
+      status = luaL_loadbufferx(luaState, bytecode.data(), bytecode.size(), scriptPath.c_str(), "b");
+      loadedBytecode = status == LUA_OK;
+      if (!loadedBytecode) {
+        // Lua versions and architectures may reject bytecode from another build.
+        lua_pop(luaState, 1);
+        compiledScriptCache.erase(cacheIt);
+        persistentBytecodeCache.removeData(scriptPath);
+      }
+    }
+
+    if (!loadedBytecode) {
+      status = luaL_loadfile(luaState, scriptPath.c_str());
+      if (status == LUA_OK) {
+        auto writer = [](lua_State*, const void* data, size_t size, void* context) -> int {
+          if (size == 0) return 0;
+          auto& buffer = *static_cast<std::vector<char>*>(context);
+          const auto* bytes = static_cast<const char*>(data);
+          buffer.insert(buffer.end(), bytes, bytes + size);
+          return 0;
+        };
+        std::vector<char> bytecode;
+        if (lua_dump(luaState, writer, &bytecode, 0) == 0) {
+          persistentBytecodeCache.setData(scriptPath, bytecode);
+          compiledScriptCache.emplace(scriptPath, std::move(bytecode));
+        } else {
+          logsManager.logError("Failed to dump bytecode for " + scriptPath);
         }
       }
     }

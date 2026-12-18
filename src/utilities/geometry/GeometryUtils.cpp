@@ -171,8 +171,8 @@ namespace Project::Utilities {
 
     auto drawQuarterCircle = [&](float cx, float cy, float r, int startAngleDeg, int endAngleDeg) {
       const int steps = Constants::BIT_32;
-      float step = (endAngleDeg - startAngleDeg) * (M_PI / Constants::ANGLE_180_DEG) / steps;
-      float angle = startAngleDeg * (M_PI / 180.0f);
+      float step = (endAngleDeg - startAngleDeg) * (Constants::ANGLE_PI_RAD / Constants::ANGLE_180_DEG) / steps;
+      float angle = startAngleDeg * (Constants::ANGLE_PI_RAD / 180.0f);
 
       for (int i = 0; i < steps; i++) {
         float x1 = cx + cosf(angle) * r;
@@ -214,11 +214,11 @@ namespace Project::Utilities {
 
     auto fillQuarterCircle = [&](float cx, float cy, float r, int startAngleDeg, int endAngleDeg) {
       const int steps = Constants::BIT_32;
-        float step = (endAngleDeg - startAngleDeg) * (M_PI / Constants::ANGLE_180_DEG) / steps;
+        float step = (endAngleDeg - startAngleDeg) * (Constants::ANGLE_PI_RAD / Constants::ANGLE_180_DEG) / steps;
 
         for (int i = 0; i < steps; i++) {
-            float angle = (startAngleDeg + i * (Constants::ANGLE_180_DEG / steps)) * (M_PI / Constants::ANGLE_180_DEG);
-            float nextAngle = (startAngleDeg + (i + 1) * (Constants::ANGLE_180_DEG / steps)) * (M_PI / Constants::ANGLE_180_DEG);
+            float angle = (startAngleDeg + i * (Constants::ANGLE_180_DEG / steps)) * (Constants::ANGLE_PI_RAD / Constants::ANGLE_180_DEG);
+            float nextAngle = (startAngleDeg + (i + 1) * (Constants::ANGLE_180_DEG / steps)) * (Constants::ANGLE_PI_RAD / Constants::ANGLE_180_DEG);
 
             float x1 = cx + cosf(angle) * r;
             float y1 = cy + sinf(angle) * r;

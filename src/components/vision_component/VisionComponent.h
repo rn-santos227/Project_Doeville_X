@@ -39,6 +39,8 @@ namespace Project::Components {
     const std::vector<SDL_FPoint>& getRayEndpoints() const { return endpoints; }
     const std::vector<Project::Entities::Entity*>& getVisibleEntities() const { return visibleEntities; }
     bool canSee(const Project::Entities::Entity* target) const;
+    static bool hasLineOfSight(const Project::Entities::Entity& observer,
+      const Project::Entities::Entity& target, float range);
 
     void setEntityReference(Project::Entities::Entity* entity);
     Project::Entities::Entity* getOwner() const override { return owner; }
@@ -57,8 +59,16 @@ namespace Project::Components {
     std::vector<Project::Entities::Entity*> visibleEntities;
     float darknessAlpha{0.f};
 
-    std::pair<SDL_FPoint, Project::Entities::Entity*> castSingleRay(float angleDegrees);
-    bool rayIntersectsAABB(const float origin[2], const float dir[2], const SDL_FRect& rect, float& outT) const;
+    struct RayHit {
+      SDL_FPoint endpoint;
+      Project::Entities::Entity* entity;
+      float distance;
+    };
+
+    static RayHit castRay(const Project::Entities::EntitiesManager& manager,
+      const Project::Entities::Entity* observer, const Project::Entities::Entity* ignoredTarget,
+      SDL_FPoint start, SDL_FPoint direction, float distance);
+    static bool rayIntersectsAABB(const float origin[2], const float dir[2], const SDL_FRect& rect, float& outT);
     void castRays();
   };
 }

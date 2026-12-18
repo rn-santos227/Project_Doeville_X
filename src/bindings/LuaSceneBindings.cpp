@@ -49,12 +49,14 @@ namespace Project::Bindings::LuaBindings {
       return 1;
     }
 
+    template<bool authored>
     int load(lua_State* lua) {
       std::size_t size = 0;
       const char* slot = luaL_checklstring(lua, 1, &size);
       bool loaded;
       try {
-        loaded = Scenes::load(gameState(lua), {slot, size});
+        if constexpr (authored) loaded = Scenes::loadAuthored(gameState(lua), {slot, size});
+        else loaded = Scenes::load(gameState(lua), {slot, size});
       } catch (const std::exception& error) {
         return failure(lua, error);
       }
@@ -65,7 +67,9 @@ namespace Project::Bindings::LuaBindings {
 
   void registerScene(lua_State* lua, States::GameState& state) {
     if (!lua) return;
-    const luaL_Reg commands[] = {{"spawn", spawn}, {"save", save}, {"load", load}, {nullptr, nullptr}};
+    const luaL_Reg commands[] = {
+      {"spawn", spawn}, {"save", save}, {"load", load<false>}, {"loadAuthored", load<true>}, {nullptr, nullptr}
+    };
     lua_newtable(lua);
     lua_pushlightuserdata(lua, &state);
     luaL_setfuncs(lua, commands, 1);

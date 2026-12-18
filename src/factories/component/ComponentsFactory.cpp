@@ -1,6 +1,7 @@
 #include "ComponentsFactory.h"
 
 #include "assets/AssetsManager.h"
+#include "components/behavior_component/BehaviorComponent.h"
 #include "handlers/input/KeyActionResolver.h"
 #include "handlers/input/KeyCodeResolver.h"
 #include "libraries/constants/Constants.h"
@@ -78,12 +79,19 @@ namespace Project::Factories {
   }
 
   ComponentsFactory::ComponentPtr ComponentsFactory::create(const std::string& componentName, LuaStateWrapper& luaStateWrapper, const std::string& tableName) {
+    std::string resolvedName = luaStateWrapper.getTableString(tableName, Keys::COMPONENT, componentName);
+    ComponentType type = ComponentTypeResolver::resolve(resolvedName);
+    if (type == ComponentType::BEHAVIOR) {
+      auto component = std::make_unique<Project::Components::BehaviorComponent>(logsManager);
+      component->build(luaStateWrapper, tableName);
+      component->setActive(luaStateWrapper.getTableBoolean(tableName, Keys::ACTIVE, true));
+      component->setClass(luaStateWrapper.getTableString(tableName, Keys::CLASS, Constants::EMPTY_STRING));
+      return ComponentPtr(component.release(), [](BaseComponent* base) { delete base; });
+    }
+
     if (logsManager.checkAndLogError(!renderer, "Renderer is null for component: " + componentName)) {
       return nullptr;
     }
-
-    std::string resolvedName = luaStateWrapper.getTableString(tableName, Keys::COMPONENT, componentName);
-    ComponentType type = ComponentTypeResolver::resolve(resolvedName);
 
     switch (type) {
       case ComponentType::BOUNDING_BOX: {

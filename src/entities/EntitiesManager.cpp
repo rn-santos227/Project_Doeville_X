@@ -592,6 +592,7 @@ namespace Project::Entities {
 
   void EntitiesManager::registerEntityLuaFunctions(Entity* entity) {
     if (!entity) return;
+    entity->registerLuaFunction(Keys::LUA_PLAY_SOUND_EFFECT, LuaBindings::lua_playSoundEffect, entity);
     const std::string& path = entity->getScriptPath();
     std::vector<std::string> functions;
 

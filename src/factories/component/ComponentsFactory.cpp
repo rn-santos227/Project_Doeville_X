@@ -2,6 +2,7 @@
 
 #include "assets/AssetsManager.h"
 #include "components/behavior_component/BehaviorComponent.h"
+#include "components/sound_effect_component/SoundEffectComponent.h"
 #include "handlers/input/KeyActionResolver.h"
 #include "handlers/input/KeyCodeResolver.h"
 #include "libraries/constants/Constants.h"
@@ -83,6 +84,13 @@ namespace Project::Factories {
     ComponentType type = ComponentTypeResolver::resolve(resolvedName);
     if (type == ComponentType::BEHAVIOR) {
       auto component = std::make_unique<Project::Components::BehaviorComponent>(logsManager);
+      component->build(luaStateWrapper, tableName);
+      component->setActive(luaStateWrapper.getTableBoolean(tableName, Keys::ACTIVE, true));
+      component->setClass(luaStateWrapper.getTableString(tableName, Keys::CLASS, Constants::EMPTY_STRING));
+      return ComponentPtr(component.release(), [](BaseComponent* base) { delete base; });
+    }
+    if (type == ComponentType::SOUND_EFFECT) {
+      auto component = std::make_unique<Project::Components::SoundEffectComponent>(logsManager);
       component->build(luaStateWrapper, tableName);
       component->setActive(luaStateWrapper.getTableBoolean(tableName, Keys::ACTIVE, true));
       component->setClass(luaStateWrapper.getTableString(tableName, Keys::CLASS, Constants::EMPTY_STRING));

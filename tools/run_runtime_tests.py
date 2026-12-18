@@ -1,13 +1,13 @@
 """Run isolated engine regressions, including intentional child-process crashes."""
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 
 runtime = Path(sys.argv[1]).resolve()
 engine = Path(sys.argv[2]).resolve()
-reports = runtime.parent / "resources/logs/crashes"
 environment = dict(os.environ, SDL_VIDEODRIVER="dummy")
 output_directory = runtime.parent / "cache/runtime-tests"
 output_directory.mkdir(parents=True, exist_ok=True)
@@ -53,6 +53,17 @@ if os.name == "nt":
 run("unknown", [str(runtime), "--unknown"], runtime.parent,
     ["phase: crash fixture", "non-standard exception"])
 with tempfile.TemporaryDirectory(prefix="startup-failure-", dir=output_directory) as working:
-    run("startup-failure", [str(engine), "--no-error-dialog"], working,
+    run("launch-from-another-directory", [str(engine), "--no-error-dialog", "--check-runtime"], working)
+    run("startup-failure", [str(engine), "--no-error-dialog", "--runtime-dir", working], working,
         ["phase: initialization", "category: configuration", "Failed to load configuration"])
+with tempfile.TemporaryDirectory(prefix="runtime override ", dir=output_directory) as working:
+    override = Path(working)
+    for directory in ("resources", "scripts"):
+        shutil.copytree(engine.parent / directory, override / directory, ignore=shutil.ignore_patterns("logs"))
+    config = (engine.parent / "config.ini").read_text(encoding="utf-8")
+    (override / "config.ini").write_text(config.replace("opengl = false", "opengl = true"), encoding="utf-8")
+    run("opengl-preference-fallback", [str(engine), "--no-error-dialog", "--check-runtime",
+                                      "--runtime-dir", working], engine.parent)
+    assert "SDL OpenGL renderer unavailable" in (override / "resources/logs/logs.txt").read_text(encoding="utf-8"), (
+        "The override directory or OpenGL preference was ignored")
 print("All runtime and crash-report regressions passed")

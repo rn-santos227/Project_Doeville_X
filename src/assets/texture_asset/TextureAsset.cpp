@@ -80,25 +80,38 @@ namespace Project::Assets {
 
     lua_pop(L, 1);
 
-    data.category = AssetCategory::TEXTURE;
-
     if (data.path.empty()) {
       logsManager.logError("TextureAsset path is empty: " + scriptPath);
       return false;
     }
 
+    if (!loadImage()) return false;
+    if (textureData.color) setColor(*textureData.color);
+    return true;
+  }
+
+  bool TextureAsset::loadImported(const std::string& id, const std::string& path) {
+    data.name = id;
+    data.path = path;
+    return loadImage() && sourceRect.w > 0 && sourceRect.h > 0;
+  }
+
+  bool TextureAsset::loadImage() {
+    data.category = AssetCategory::TEXTURE;
     data.texture = resourcesHandler.loadTexture(renderer, data.path);
     if (!data.texture) {
       logsManager.logError("Failed to load texture: " + data.path);
       return false;
     }
 
+    sourceRect = resourcesHandler.getTextureRegion(renderer, data.path);
     if (textureData.width == 0 || textureData.height == 0) {
-      SDL_QueryTexture(data.texture, nullptr, nullptr, &textureData.width, &textureData.height);
-    }
-
-    if (textureData.color) {
-      setColor(*textureData.color);
+      if (sourceRect.w > 0 && sourceRect.h > 0) {
+        textureData.width = sourceRect.w;
+        textureData.height = sourceRect.h;
+      } else {
+        SDL_QueryTexture(data.texture, nullptr, nullptr, &textureData.width, &textureData.height);
+      }
     }
 
     return true;

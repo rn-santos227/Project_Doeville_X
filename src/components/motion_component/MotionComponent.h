@@ -1,6 +1,8 @@
 #ifndef MOTION_COMPONENT_H
 #define MOTION_COMPONENT_H
 
+#include <optional>
+
 #include "MotionData.h"
 #include "MovementMode.h"
 
@@ -62,6 +64,7 @@ namespace Project::Components {
     void turn(float speed, bool clockwise);
 
     void setRawVelocity(float vx, float vy) { velocityX = vx; velocityY = vy; }
+    void requestBehaviorVelocity(SDL_FPoint velocity) { behaviorVelocity = velocity; }
 
   private:
     Project::Handlers::KeyHandler* keyHandler = nullptr;
@@ -69,6 +72,7 @@ namespace Project::Components {
     KeysComponent* keysComp = nullptr;
     bool turnRequested = false;
     bool controlsAngularVelocity = false;
+    std::optional<SDL_FPoint> behaviorVelocity;
 
     MotionData data;
 

@@ -3,6 +3,7 @@
 #include "MovementModeResolver.h"
 
 #include <cmath>
+#include <utility>
 
 #include "components/keys_component/KeysComponent.h"
 #include "components/physics_component/PhysicsComponent.h"
@@ -36,41 +37,32 @@ namespace Project::Components {
     float localVelX = physics ? physics->getVelocityX() : velocityX;
     float localVelY = physics ? physics->getVelocityY() : velocityY;
 
-    KeysComponent* keys = keysComp;
-    bool left = keys && keys->isActionTriggered(KeyAction::MOVE_LEFT);
-    bool right = keys && keys->isActionTriggered(KeyAction::MOVE_RIGHT);
-    bool up = keys && keys->isActionTriggered(KeyAction::MOVE_UP);
-    bool down = keys && keys->isActionTriggered(KeyAction::MOVE_DOWN);
+    const auto request = std::exchange(behaviorVelocity, std::nullopt);
+    if (request) {
+      localVelX = request->x;
+      localVelY = request->y;
+      if (!physics) {
+        posX = owner->getX();
+        posY = owner->getY();
+      }
+    } else {
+      const bool left = keysComp && keysComp->isActionTriggered(KeyAction::MOVE_LEFT);
+      const bool right = keysComp && keysComp->isActionTriggered(KeyAction::MOVE_RIGHT);
+      const bool up = keysComp && keysComp->isActionTriggered(KeyAction::MOVE_UP);
+      const bool down = keysComp && keysComp->isActionTriggered(KeyAction::MOVE_DOWN);
 
-    switch (movementMode) {
-      case MovementMode::VEHICLE:
-        MotionFunctions::handleVehicle(
-          this, physics, localVelX, localVelY,
-          left, right, up, down, deltaTime
-        );
-        break;
-
-      case MovementMode::STANDARD:
-        MotionFunctions::handleStandard(
-          this, localVelX, localVelY,
-          left, right, up, down,
-          deltaTime, keys != nullptr
-        );
-        break;
-      
-      case MovementMode::SCROLLER:
-        break;
-      
-      case MovementMode::FLYING:
-        break;
-      
-      default:
-        MotionFunctions::handleStandard(
-          this, localVelX, localVelY,
-          left, right, up, down,
-          deltaTime, keys != nullptr
-        );
-        break;
+      switch (movementMode) {
+        case MovementMode::VEHICLE:
+          MotionFunctions::handleVehicle(this, physics, localVelX, localVelY, left, right, up, down, deltaTime);
+          break;
+        case MovementMode::SCROLLER:
+        case MovementMode::FLYING:
+          break;
+        case MovementMode::STANDARD:
+        default:
+          MotionFunctions::handleStandard(this, localVelX, localVelY, left, right, up, down, deltaTime, keysComp != nullptr);
+          break;
+      }
     }
 
     if(accelerationEnabled) {
@@ -138,6 +130,7 @@ namespace Project::Components {
 
   void MotionComponent::reset() {
     data = MotionData{};
+    behaviorVelocity.reset();
     turnRequested = false;
     controlsAngularVelocity = false;
     if (owner) {

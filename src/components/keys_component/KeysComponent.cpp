@@ -54,33 +54,34 @@ namespace Project::Components {
         lua_pop(L, 1);
       }
 
-      lua_getfield(L, -1, Keys::KEYS);
-      if (lua_istable(L, -1)) {
-        lua_pushnil(L);
-        while (lua_next(L, -2)) {
-          if (lua_istable(L, -1)) {
-            std::string keyStr;
-            std::string actionName;
-            lua_getfield(L, -1, Keys::KEY);
-            if (lua_isstring(L, -1)) keyStr = lua_tostring(L, -1);
-            lua_pop(L, 1);
-            lua_getfield(L, -1, Keys::ACTION);
-            if (lua_isstring(L, -1)) actionName = lua_tostring(L, -1);
-            lua_pop(L, 1);
-
-            SDL_Scancode code = Project::Handlers::KeyCodeResolver::resolve(keyStr);
-            auto action = Project::Handlers::KeyActionResolver::resolve(actionName);
-
-            if (code != SDL_SCANCODE_UNKNOWN && action != Project::Handlers::KeyAction::NONE && keyHandler) {
-              keyHandler->setKeyBinding(action, code);
+      const auto readDefaults = [&](const char* list, const char* field, auto setBinding) {
+        lua_getfield(L, -1, list);
+        if (lua_istable(L, -1) && keyHandler) {
+          lua_pushnil(L);
+          while (lua_next(L, -2)) {
+            if (lua_istable(L, -1)) {
+              lua_getfield(L, -1, Keys::ACTION);
+              const auto* name = lua_tostring(L, -1);
+              const auto action = name ? Project::Handlers::KeyActionResolver::resolve(name) : KeyAction::NONE;
+              lua_pop(L, 1);
+              lua_getfield(L, -1, field);
+              const auto* control = lua_tostring(L, -1);
+              if (control && action != KeyAction::NONE) setBinding(action, control);
+              lua_pop(L, 1);
             }
+            lua_pop(L, 1);
           }
-          lua_pop(L, 1);
         }
         lua_pop(L, 1);
-      } else {
-        lua_pop(L, 1);
-      }
+      };
+      readDefaults(Keys::KEYS, Keys::KEY, [&](KeyAction action, const char* control) {
+        const auto key = Project::Handlers::KeyCodeResolver::resolve(control);
+        if (key != SDL_SCANCODE_UNKNOWN) keyHandler->setKeyBinding(action, key);
+      });
+      readDefaults("gamepad", "control", [&](KeyAction action, const char* control) {
+        if (const auto pad = Project::Handlers::parseGamepadControl(control))
+          keyHandler->setGamepadBinding(action, *pad);
+      });
 
       lua_pop(L, 1);
     } else {

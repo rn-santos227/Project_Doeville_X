@@ -1,11 +1,18 @@
 #include "AssetsFactory.h"
 
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+#include "assets/AudioAsset.h"
 #include "assets/BaseAsset.h"
 #include "assets/map_asset/MapAsset.h"
 #include "assets/texture_asset/TextureAsset.h"
 #include "assets/tile_asset/TileAsset.h"
 #include "assets/AssetCategoryResolver.h"
 #include "libraries/keys/LuaAssetKeys.h"
+#include "utilities/exception/EngineException.h"
 #include "utilities/lua_state_wrapper/LuaStateWrapper.h"
 
 namespace Project::Factories {
@@ -21,6 +28,21 @@ namespace Project::Factories {
   using Project::Utilities::LuaStateWrapper;
 
   namespace Keys = Project::Libraries::Keys;
+  namespace fs = std::filesystem;
+
+  namespace {
+    bool validAssetId(const std::string& id) {
+      const auto alphanumeric = [](char ch) { return (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'); };
+      return !id.empty() && id.size() <= 64 && alphanumeric(id.front()) &&
+        std::all_of(id.begin(), id.end(), [&](char ch) {
+          return alphanumeric(ch) || ch == '.' || ch == '_' || ch == '-';
+        });
+    }
+
+    [[noreturn]] void importError(const std::string& message) {
+      throw Project::Utilities::EngineException(message, Project::Utilities::ErrorCategory::RESOURCE);
+    }
+  }
 
   AssetsFactory::AssetsFactory(
     SDL_Renderer* renderer,
@@ -31,6 +53,49 @@ namespace Project::Factories {
       logsManager(logsManager),
       resourcesHandler(resourcesHandler),
       assetsManager(assetsManager) {}
+
+  void AssetsFactory::loadImportedAssets() {
+    const std::string directory = "resources/imported/";
+    const auto registry = directory + "registry.txt";
+    if (!fs::exists(registry)) return;
+    if (resourcesHandler.getResourcePath(registry).empty())
+      importError("Invalid imported asset registry path: " + registry);
+
+    std::ifstream input(registry);
+    std::string line;
+    if (!std::getline(input, line) || (line != "DOEVILLE_ASSETS 1" && line != "DOEVILLE_ASSETS 2"))
+      importError("Invalid or unsupported imported asset registry: " + registry);
+    const bool legacy = line == "DOEVILLE_ASSETS 1";
+    while (std::getline(input, line)) {
+      std::string type = "texture", id = line;
+      if (!legacy) {
+        std::istringstream entry(line);
+        std::string extra;
+        if (!(entry >> type >> id) || entry >> extra) importError("Invalid imported asset entry: " + line);
+      }
+      if (!validAssetId(id)) importError("Invalid imported asset ID: " + id);
+      if (assetsManager.hasAsset(id)) importError("Duplicate asset ID: " + id);
+      if (type != "texture" && type != "sound" && type != "music") importError("Unknown imported asset type: " + type);
+      const auto path = directory + type + "-" + id + (type == "texture" ? ".png" : ".pcm");
+      if (resourcesHandler.getResourcePath(path).empty()) importError("Invalid imported asset path: " + path);
+      if (type == "texture") {
+        auto asset = std::make_unique<TextureAsset>(renderer, logsManager, resourcesHandler);
+        if (!asset->loadImported(id, path)) importError("Failed to load imported texture '" + id + "': " + path);
+        logsManager.logMessage("Imported texture '" + id + "' loaded (" + std::to_string(asset->getWidth()) +
+          "x" + std::to_string(asset->getHeight()) + ").");
+        assetsManager.addAsset(id, std::move(asset));
+      } else {
+        const auto category = type == "sound" ? AssetCategory::AUDIO : AssetCategory::BGM;
+        try {
+          auto asset = std::make_unique<Project::Assets::AudioAsset>(renderer, logsManager, resourcesHandler, id, path, category);
+          assetsManager.addAsset(id, std::move(asset));
+        } catch (const std::exception& error) {
+          importError("Failed to load imported audio '" + id + "': " + error.what());
+        }
+      }
+    }
+    if (!input.eof() || input.bad()) importError("Could not read imported asset registry: " + registry);
+  }
 
   bool AssetsFactory::createAssetFromLua(const std::string &scriptPath, const std::string& assetName) {
     LuaStateWrapper lua(logsManager);

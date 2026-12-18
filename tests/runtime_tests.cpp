@@ -38,6 +38,19 @@ template<class Function> void rejects(Function function, const char* message) {
 }
 struct alignas(128) Aligned { unsigned char data[128]{}; };
 struct Throws { explicit Throws(bool fail) { if (fail) throw std::runtime_error("constructor failure"); } };
+void incompatibleLuaCache() {
+  const std::string path = "cache/runtime-cache-recovery.lua";
+  { std::ofstream source(path); source << "cache_recovered = true"; }
+  {
+    BinaryFileCache cache(Project::Libraries::Constants::LUA_BYTECODE_CACHE_FILE);
+    cache.setData(path, {'\x1b', 'L', 'u', 'a', '\x50'});
+    cache.save();
+  }
+  LogsManager logs;
+  LuaStateWrapper lua(logs);
+  require(lua.loadScript(path) && lua.getGlobalBoolean("cache_recovered", false),
+          "An incompatible Lua cache prevented loading the source script");
+}
 void queues() {
   LockFreeQueue<unsigned> queue;
   constexpr unsigned count = 16000;
@@ -250,6 +263,7 @@ void smoke() {
 }
 }
 int main(int argc, char** argv) {
+  SDL_SetMainReady();
   CrashReporter::install();
   CrashReporter::setPhase("runtime regression");
   SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
@@ -273,7 +287,7 @@ int main(int argc, char** argv) {
     if (mode == "--engine-smoke") { try { smoke(); return 0; } catch (...) { CrashReporter::reportException(std::current_exception()); return 1; } }
   }
   try {
-    queues(); pools(); logs(); leases(); resources(); hotReload(); network();
+    queues(); pools(); logs(); leases(); resources(); hotReload(); network(); incompatibleLuaCache();
     std::cout << "Runtime regression tests passed\n";
     return 0;
   } catch (...) { CrashReporter::reportException(std::current_exception()); return 1; }

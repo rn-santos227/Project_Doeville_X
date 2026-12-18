@@ -9,6 +9,8 @@ struct SDL_Window;
 
 #include "interfaces/cleanup_interface/Cleanable.h"
 
+namespace Project::Music { class MusicOutput; }
+
 namespace Project::Platform {
   class RendererAPI;
   class Platform: public Project::Interfaces::Cleanable {
@@ -16,6 +18,7 @@ namespace Project::Platform {
     virtual ~Platform() = default;  
     virtual SDL_Renderer* getRenderer() const = 0;
     virtual SDL_Window* getWindow() const = 0;
+    virtual Project::Music::MusicOutput* getMusicOutput() { return nullptr; }
 
     virtual bool init(const std::string& title, int width, int height, bool fullscreen, bool vsync, bool useOpenGL) = 0;
     virtual void present() = 0;

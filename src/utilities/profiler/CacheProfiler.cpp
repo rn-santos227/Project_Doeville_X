@@ -39,10 +39,11 @@ namespace Project::Utilities {
       return false;
     }
 
-    if (ioctl(fd, PERF_EVENT_IOC_RESET, 0) == -1)
+    if (ioctl(fd, PERF_EVENT_IOC_RESET, 0) == -1 || ioctl(fd, PERF_EVENT_IOC_ENABLE, 0) == -1) {
+      close(fd);
+      fd = -1;
       return false;
-    if (ioctl(fd, PERF_EVENT_IOC_ENABLE, 0) == -1)
-      return false;
+    }
     return true;
   }
 
@@ -51,10 +52,10 @@ namespace Project::Utilities {
       return 0;
     ioctl(fd, PERF_EVENT_IOC_DISABLE, 0);
     std::uint64_t result = 0;
-    read(fd, &result, sizeof(result));
+    const auto bytesRead = read(fd, &result, sizeof(result));
     close(fd);
     fd = -1;
-    return result;
+    return bytesRead == static_cast<ssize_t>(sizeof(result)) ? result : 0;
   }
 }
 

@@ -39,6 +39,7 @@ namespace Project::Libraries::Keys {
   constexpr const char* LUA_DIVIDE_NUMERIC_VALUE = "divideNumericValue";
   constexpr const char* LUA_SET_NUMERIC_VALUE = "setNumericValue";
   constexpr const char* LUA_GET_NUMERIC_VALUE = "getNumericValue";
+  constexpr const char* LUA_PLAY_SOUND_EFFECT = "playSoundEffect";
   constexpr const char* LUA_STOP_TIMER = "stopTimer";
   constexpr const char* LUA_ADD_ENTITY_TO_SEEDER = "addEntityToSeed";
   constexpr const char* LUA_BRAKE_ENTITY = "brakeEntity";

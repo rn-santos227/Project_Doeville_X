@@ -71,7 +71,7 @@ namespace Project::States {
     void clearScriptFunctionCache();
 
     void registerEntityScriptOverride(const std::string& entityName, const std::string& scriptPath);
-    void applyEntityScriptOverride(Project::Entities::Entity* entity) const;
+    bool applyEntityScriptOverride(Project::Entities::Entity* entity) const;
     void removeEntityScriptOverride(const std::string& entityName);
     void clearEntityScriptOverrides();
     

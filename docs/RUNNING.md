@@ -55,10 +55,12 @@ build. The existing Make targets are listed below.
 
 ## Runtime directory
 
-The launcher uses `--runtime-dir <directory>` when supplied. Otherwise it uses
-the working directory if it has `config.ini`, then looks beside the executable.
-Relative configuration, scripts, resources, caches, and diagnostics use the
-selected directory. Use a writable directory for caches and logs.
+The launcher uses `--runtime-dir <directory>` when supplied. Launchers exported
+by the [project tool](PROJECTS.md) use the project beside the executable. For
+other launches, the engine uses the working directory if it has `config.ini`,
+then looks beside the executable. Relative configuration, scripts, resources,
+caches, and diagnostics use that directory. Use a writable directory for
+caches and logs.
 
 For a startup check that loads the game and exits, pass `--check-runtime`.
 Set `SDL_VIDEODRIVER=dummy` for a headless check and use `--no-error-dialog` for

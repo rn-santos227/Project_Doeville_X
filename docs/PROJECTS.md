@@ -1,0 +1,54 @@
+# Standalone Lua projects
+
+Build the native engine once using the [desktop build instructions](RUNNING.md).
+Then use the same executable to build or package any Lua project. The starter
+opens a window with a Lua-defined counter. Press **Space** to increment it,
+**S** to save, **L** to reload, or **Esc** to quit. It automatically restores
+the last saved count when you reopen the same runtime folder. See
+[Scene files and save slots](SCENES.md) for the Lua API.
+
+```sh
+python -B tools/game_project.py build projects/starter
+python -B tools/game_project.py package projects/starter
+```
+
+`build` prints the launcher path in a fresh directory under `build/projects/`.
+`package` prints the ZIP path under `dist/`. Extract the whole archive and run
+the launcher inside its project folder. Pass `--output` to choose a new build
+directory or a specific ZIP path.
+
+The commands default to the CMake launcher in `build/desktop/bin/RelWithDebInfo/`.
+Use `--engine` with a different CMake configuration or the executable built by
+Make. Use `.` as the project path to export the bundled sample with its root
+manifest.
+
+```sh
+python -B tools/game_project.py build . --engine bin/project_doeville_x
+python -B tools/game_project.py package . --engine bin/project_doeville_x
+```
+
+With a Make build on Windows, use `bin/project_doeville_x.exe` for `--engine`.
+Windows exports bundle the launcher's required non-system DLLs. Run the export
+command with CMake, `objdump`, and the engine's native dependency directories
+available on `PATH`. Linux and macOS exports use the native libraries installed
+on the target machine. Build and package for each target OS and architecture.
+
+## Project layout
+
+Copy `projects/starter/` to its own directory, then edit its manifest,
+configuration, and Lua files. Pass that directory or the manifest path to
+either command.
+
+| Manifest field | Purpose |
+| --- | --- |
+| `schema_version` | Manifest format version. Use `1`. |
+| `id` | Lowercase project identifier used for the launcher and output names. |
+| `version` | Project release version in `major.minor.patch` form. |
+| `config` | Project-relative runtime configuration. Defaults to `config.ini`. |
+
+Set the window title and initial Lua state in the configuration. Keep Lua files
+under `scripts/` and assets under `resources/`. The exporter supplies the
+engine's default font and cursor images and lets project resources override
+them. The exported launcher loads the project beside it, and
+`--runtime-dir <directory>` can select another runtime explicitly. Use a
+writable directory for caches and diagnostics.

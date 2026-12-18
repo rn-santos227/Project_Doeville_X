@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "id": "doeville-starter",
+  "version": "0.1.0",
+  "config": "config.ini"
+}

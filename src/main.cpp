@@ -27,13 +27,17 @@ namespace {
 
     constexpr auto config = Project::Libraries::Keys::CONFIG_FILE;
     std::error_code error;
-    if (fs::is_regular_file(config, error)) return;
-
-    // SDL resolves the actual executable location even when launched through PATH.
+    // Exported projects own the data beside their launcher. An explicit override still wins.
     std::unique_ptr<char, decltype(&SDL_free)> base(SDL_GetBasePath(), SDL_free);
-    if (base) {
-      const auto bundled = fs::u8path(base.get());
-      if (fs::is_regular_file(bundled / config, error)) fs::current_path(bundled);
+    const auto bundled = base ? fs::u8path(base.get()) : fs::path{};
+    if (!bundled.empty() && fs::is_regular_file(bundled / "project.json", error)) {
+      fs::current_path(bundled);
+      return;
+    }
+
+    if (!fs::is_regular_file(config, error) && !bundled.empty() &&
+        fs::is_regular_file(bundled / config, error)) {
+      fs::current_path(bundled);
     }
   }
 }

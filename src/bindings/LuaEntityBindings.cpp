@@ -1,6 +1,7 @@
 #include "LuaEntityBindings.h"
 
 #include <cmath>
+#include <exception>
 #include <string>
 #include <unordered_set>
 
@@ -17,12 +18,14 @@
 #include "components/keys_component/KeysComponent.h"
 #include "components/network_component/NetworkComponent.h"
 #include "components/physics_component/PhysicsComponent.h"
+#include "components/sound_effect_component/SoundEffectComponent.h"
 #include "entities/EntitiesManager.h"
 #include "handlers/input/KeyActionResolver.h"
 #include "handlers/resources/ResourcesHandler.h"
 #include "libraries/constants/Constants.h"
 #include "libraries/categories/Categories.h"
 #include "libraries/keys/Keys.h"
+#include "platform/sdl/MusicOutput.h"
 #include "services/network/NetworkProtocolResolver.h"
 #include "states/GameState.h"
 #include "states/GameStateManager.h"
@@ -38,6 +41,39 @@ namespace Project::Bindings::LuaBindings {
   namespace Components = Project::Libraries::Categories::Components;
   namespace Constants = Project::Libraries::Constants;
   namespace Keys = Project::Libraries::Keys;
+
+  int lua_playSoundEffect(lua_State* L) {
+    auto* entity = static_cast<Entity*>(lua_touserdata(L, lua_upvalueindex(1)));
+    luaL_checktype(L, 1, LUA_TSTRING);
+    std::size_t length = 0;
+    const char* name = lua_tolstring(L, 1, &length);
+    const auto fail = [L](const char* message) {
+      lua_pushnil(L);
+      lua_pushstring(L, message);
+      return 2;
+    };
+
+    auto* manager = entity ? entity->getEntitiesManager() : nullptr;
+    auto* platform = manager ? manager->getPlatform() : nullptr;
+    if (!platform && manager && manager->getGameState()) platform = manager->getGameState()->getPlatform();
+    auto* audio = platform ? platform->getMusicOutput() : nullptr;
+    if (!audio) return fail("Audio output is unavailable");
+
+    try {
+      const std::string effectName(name, length);
+      for (auto* base : entity->getComponentsByType(Project::Components::ComponentType::SOUND_EFFECT)) {
+        const auto* sound = static_cast<Project::Components::SoundEffectComponent*>(base);
+        if (const auto* effect = sound->findEffect(effectName)) {
+          if (!audio->playEffect(*effect)) return fail("All sound effect voices are in use");
+          lua_pushboolean(L, true);
+          return 1;
+        }
+      }
+      return fail("The entity has no active sound effect with that name");
+    } catch (const std::exception& error) {
+      return fail(error.what());
+    }
+  }
 
   int lua_getCollidedEntity(lua_State* L) {
     EntitiesManager* manager = static_cast<EntitiesManager*>(lua_touserdata(L, lua_upvalueindex(1)));

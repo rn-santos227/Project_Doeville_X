@@ -29,6 +29,10 @@ namespace Project::Assets {
 
     const std::vector<std::vector<int>>& getMap() const { return mapData.layout; }
     const std::unordered_map<int, std::string>& getTileMappings() const { return mapData.tiles; }
+    const std::string& getTileset() const { return mapData.tileset; }
+    const std::unordered_set<int>& getSolidTiles() const { return mapData.solidTiles; }
+    int getCollisionLayer() const { return mapData.collisionLayer; }
+    Components::CollisionMask getCollisionMask() const { return mapData.collisionMask; }
     
     int getWidth() const { return mapData.cols; }
     int getHeight() const { return mapData.rows; }

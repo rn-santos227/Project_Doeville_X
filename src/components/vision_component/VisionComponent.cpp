@@ -110,7 +110,8 @@ namespace Project::Components {
     const float distance = std::hypot(dx, dy);
     if (!std::isfinite(distance) || distance > range) return false;
     if (distance == 0.0f) return true;
-    const auto hit = castRay(*manager, &observer, &target, start, {dx / distance, dy / distance}, distance);
+    const auto occluders = collectOccluders(*manager, &observer, &target, start, distance);
+    const auto hit = castRay(occluders, start, {dx / distance, dy / distance}, distance);
     return hit.distance == distance;
   }
 
@@ -129,16 +130,18 @@ namespace Project::Components {
       return SDL_FPoint{(p.x - camX) * zoom, (p.y - camY) * zoom};
     };
     const SDL_FPoint renderPos = toScreen(data.position);
+    SDL_Rect viewport;
+    SDL_RenderGetViewport(target, &viewport);
+    const float radius = data.radius * zoom;
+    if (renderPos.x + radius < 0 || renderPos.x - radius > viewport.w ||
+        renderPos.y + radius < 0 || renderPos.y - radius > viewport.h) return;
+
     const float fade = 20.0f;
     // White reveals the scene in a brightness mask. Transparent outer edges
     // preserve existing reveals instead of painting black over another cone.
     const SDL_Color inner{255, 255, 255,
       static_cast<Uint8>(std::clamp(darknessAlpha, 0.0f, 1.0f) * FULL_ALPHA)};
     const SDL_Color edge{255, 255, 255, 0};
-    SDL_BlendMode previousBlend;
-    SDL_GetRenderDrawBlendMode(target, &previousBlend);
-    SDL_SetRenderDrawBlendMode(target, SDL_BLENDMODE_BLEND);
-
     auto computeInner = [&](const SDL_FPoint& p) {
       const float dx = p.x - data.position.x, dy = p.y - data.position.y;
       const float dist = std::hypot(dx, dy);
@@ -148,23 +151,66 @@ namespace Project::Components {
     };
     const size_t n = endpoints.size();
     const size_t segments = data.shape == VisionShape::CIRCLE ? n : n - 1;
+    std::vector<SDL_Vertex> vertices;
+    vertices.reserve(segments * 9);
+    auto p0 = toScreen(endpoints.front());
+    auto i0 = toScreen(computeInner(endpoints.front()));
     for (size_t i = 0; i < segments; ++i) {
-      const SDL_FPoint p0 = toScreen(endpoints[i]);
-      const SDL_FPoint p1 = toScreen(endpoints[(i + 1) % n]);
-      const SDL_FPoint i0 = toScreen(computeInner(endpoints[i]));
-      const SDL_FPoint i1 = toScreen(computeInner(endpoints[(i + 1) % n]));
-      const SDL_Vertex vertices[] = {
+      const auto& next = endpoints[(i + 1) % n];
+      const auto p1 = toScreen(next);
+      const auto i1 = toScreen(computeInner(next));
+      vertices.insert(vertices.end(), {
         {renderPos, inner, {0, 0}}, {i0, inner, {0, 0}}, {i1, inner, {0, 0}},
         {i0, inner, {0, 0}}, {p0, edge, {0, 0}}, {p1, edge, {0, 0}},
         {i0, inner, {0, 0}}, {p1, edge, {0, 0}}, {i1, inner, {0, 0}}
-      };
-      SDL_RenderGeometry(target, nullptr, vertices, 9, nullptr, 0);
+      });
+      p0 = p1;
+      i0 = i1;
     }
+    SDL_BlendMode previousBlend;
+    SDL_GetRenderDrawBlendMode(target, &previousBlend);
+    SDL_SetRenderDrawBlendMode(target, SDL_BLENDMODE_BLEND);
+    SDL_RenderGeometry(target, nullptr, vertices.data(), static_cast<int>(vertices.size()), nullptr, 0);
     SDL_SetRenderDrawBlendMode(target, previousBlend);
   }
 
-  VisionComponent::RayHit VisionComponent::castRay(const Project::Entities::EntitiesManager& manager,
+  VisionComponent::Occluders VisionComponent::collectOccluders(const Project::Entities::EntitiesManager& manager,
       const Project::Entities::Entity* observer, const Project::Entities::Entity* ignoredTarget,
+      SDL_FPoint center, float range) {
+    // Every ray in a fan stays inside this square. Keep edge contacts for the exact ray tests.
+    const float paddedRange = range + Project::Libraries::Constants::RAYCAST_EPSILON;
+    const auto outsideRange = [&](const SDL_FRect& bounds) {
+      return bounds.x > center.x + paddedRange || bounds.x + bounds.w < center.x - paddedRange ||
+        bounds.y > center.y + paddedRange || bounds.y + bounds.h < center.y - paddedRange;
+    };
+
+    Occluders occluders;
+    for (const auto* base : manager.getComponentArray(ComponentType::BOUNDING_BOX)) {
+      const auto* box = dynamic_cast<const BoundingBoxComponent*>(base);
+      if (!box || !box->isActive() || !box->isSolid()) continue;
+      const auto* entity = box->getOwner();
+      if (entity == observer || (ignoredTarget && entity == ignoredTarget) ||
+          (entity && !entity->isActive()) || outsideRange(box->getProxyAABB())) continue;
+      occluders.colliders.push_back(box);
+    }
+    for (const auto* base : manager.getComponentArray(ComponentType::GRAPHICS)) {
+      const auto* gfx = dynamic_cast<const GraphicsComponent*>(base);
+      if (!gfx || !gfx->isActive() || !gfx->isOccluder()) continue;
+      auto* entity = gfx->getOwner();
+      if (entity == observer || (ignoredTarget && entity == ignoredTarget) ||
+          (entity && !entity->isActive())) continue;
+      if (entity) {
+        // A solid collider already supplies its actual shape above.
+        const auto* box = entity->getBoundingBoxComponent();
+        if (box && box->isActive() && box->isSolid()) continue;
+      }
+      const auto& bounds = gfx->getBoundingBox();
+      if (!outsideRange(bounds)) occluders.graphics.push_back({bounds, entity});
+    }
+    return occluders;
+  }
+
+  VisionComponent::RayHit VisionComponent::castRay(const Occluders& occluders,
       SDL_FPoint start, SDL_FPoint direction, float distance) {
     using namespace Project::Libraries::Constants;
     const float dx = direction.x, dy = direction.y;
@@ -187,14 +233,11 @@ namespace Project::Components {
       if (u >= 0.0f && u <= 1.0f) recordHit(t, entity);
     };
 
-    for (auto* base : manager.getComponentArray(ComponentType::BOUNDING_BOX)) {
-      auto* box = dynamic_cast<BoundingBoxComponent*>(base);
-      if (!box || !box->isActive() || !box->isSolid() || box->getOwner() == observer ||
-          (ignoredTarget && box->getOwner() == ignoredTarget) ||
-          (box->getOwner() && !box->getOwner()->isActive())) continue;
+    for (const auto* box : occluders.colliders) {
+      auto* entity = box->getOwner();
       for (const auto& rect : box->getOrientedBoxes()) {
         for (int i = 0; i < 4; ++i) {
-          castEdge(rect.corners[i], rect.corners[(i + 1) % 4], box->getOwner());
+          castEdge(rect.corners[i], rect.corners[(i + 1) % 4], entity);
         }
       }
       for (const auto& circle : box->getCircles()) {
@@ -205,33 +248,24 @@ namespace Project::Components {
         if (discriminant < 0.0f) continue;
         const float root = std::sqrt(discriminant);
         const float entry = -projection - root;
-        recordHit(entry >= 0.0f ? entry : -projection + root, box->getOwner());
+        recordHit(entry >= 0.0f ? entry : -projection + root, entity);
       }
       for (const auto& polygon : box->getPolygons()) {
         for (size_t i = 0; i < polygon.vertices.size(); ++i) {
-          castEdge(polygon.vertices[i], polygon.vertices[(i + 1) % polygon.vertices.size()], box->getOwner());
+          castEdge(polygon.vertices[i], polygon.vertices[(i + 1) % polygon.vertices.size()], entity);
         }
       }
       for (const auto& capsule : box->getCapsules()) {
         float t;
         if (rayIntersectsAABB(origin, dir, Project::Utilities::GeometryUtils::capsuleBounds(capsule), t)) {
-          recordHit(t, box->getOwner());
+          recordHit(t, entity);
         }
       }
     }
 
-    for (auto* base : manager.getComponentArray(ComponentType::GRAPHICS)) {
-      auto* gfx = dynamic_cast<GraphicsComponent*>(base);
-      if (!gfx || !gfx->isActive() || !gfx->isOccluder() || gfx->getOwner() == observer ||
-          (ignoredTarget && gfx->getOwner() == ignoredTarget)) continue;
-      if (auto* entity = gfx->getOwner()) {
-        if (!entity->isActive()) continue;
-        // A solid collider already supplies its actual shape above.
-        auto* box = entity->getBoundingBoxComponent();
-        if (box && box->isActive() && box->isSolid()) continue;
-      }
+    for (const auto& gfx : occluders.graphics) {
       float t;
-      if (rayIntersectsAABB(origin, dir, gfx->getBoundingBox(), t) && t > ANGLE_0_DEG) recordHit(t, gfx->getOwner());
+      if (rayIntersectsAABB(origin, dir, gfx.bounds, t) && t > ANGLE_0_DEG) recordHit(t, gfx.owner);
     }
 
     return hit;
@@ -276,19 +310,16 @@ namespace Project::Components {
     const int rays = std::clamp(data.rays, 3, 4096);
     const int count = circle ? rays : rays + 1;
     const float step = span / static_cast<float>(rays);
+    const auto occluders = entitiesManager ? collectOccluders(*entitiesManager, owner, nullptr, data.position, data.radius) : Occluders{};
     std::unordered_set<Project::Entities::Entity*> unique;
     // Indexing includes both cone boundaries and never duplicates a circle's
     // closing ray or loops forever for a zero ray count / zero cone angle.
     for (int i = 0; i < count; ++i) {
       const float angle = (startAngle + step * i) * DEG_TO_RAD;
       const SDL_FPoint direction{std::cos(angle), std::sin(angle)};
-      if (entitiesManager) {
-        const auto hit = castRay(*entitiesManager, owner, nullptr, data.position, direction, data.radius);
-        endpoints.emplace_back(hit.endpoint);
-        if (hit.entity && hit.entity != owner) unique.insert(hit.entity);
-      } else {
-        endpoints.push_back({data.position.x + direction.x * data.radius, data.position.y + direction.y * data.radius});
-      }
+      const auto hit = castRay(occluders, data.position, direction, data.radius);
+      endpoints.emplace_back(hit.endpoint);
+      if (hit.entity && hit.entity != owner) unique.insert(hit.entity);
     }
     visibleEntities.assign(unique.begin(), unique.end());
   }

@@ -28,8 +28,10 @@ namespace Project::Assets {
     ) override;
 
     bool loadImported(const std::string& id, const std::string& path);
+    bool loadTileset(const std::string& id, const std::string& path, SDL_Point cell);
     SDL_Texture* getTexture() const { return data.texture; }
     const SDL_Rect& getSourceRect() const { return sourceRect; }
+    SDL_Point getTileSize() const { return tileSize; }
     int getWidth() const { return textureData.width; }
     int getHeight() const { return textureData.height; }
     float getScale() const { return textureData.scale; }
@@ -42,6 +44,7 @@ namespace Project::Assets {
     bool loadImage();
     TextureAssetData textureData;
     SDL_Rect sourceRect{};
+    SDL_Point tileSize{};
   };
 }
 

@@ -38,6 +38,8 @@ namespace Project::Components {
       {Components::NETWORK_COMPONENT, ComponentType::NETWORK},
       {Components::NUMERIC, ComponentType::NUMERIC},
       {Components::NUMERIC_COMPONENT, ComponentType::NUMERIC},
+      {Components::PARTICLE_EMITTER, ComponentType::PARTICLE_EMITTER},
+      {Components::PARTICLE_EMITTER_COMPONENT, ComponentType::PARTICLE_EMITTER},
       {Components::PHYSICS, ComponentType::PHYSICS},
       {Components::PHYSICS_COMPONENT, ComponentType::PHYSICS},
       {Components::PORTAL, ComponentType::PORTAL},

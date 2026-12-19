@@ -388,7 +388,8 @@ namespace Project::Components {
       if (candidate.physics && !candidate.physics->isActive()) continue;
       if (myBox->isIgnoring(entity->getEntityName()) || myBox->isIgnoring(entity->getEntityID())
           || otherBox->isIgnoring(owner->getEntityName()) || otherBox->isIgnoring(owner->getEntityID())) continue;
-      if (!otherBox->isInteractive() || !broadPhaseCollisionCheck(myBox, otherBox)) continue;
+      if (!otherBox->isInteractive() || !myBox->canCollideWith(*otherBox) ||
+          !broadPhaseCollisionCheck(myBox, otherBox)) continue;
 
       std::vector<SDL_FRect> myProxyRects, otherProxyRects;
       const bool myProxyOnly = myBox->usesProxy() && myBox->getBoxes().empty() && myBox->getCircles().empty();

@@ -1,6 +1,7 @@
 #include "Animation.h"
 
 #include <chrono>
+#include <cmath>
 #include <future>
 
 #include <SDL_image.h>
@@ -26,15 +27,13 @@ namespace Project::Handlers {
       currentFrameIndex(other.currentFrameIndex),
       forward(other.forward),
       playing(other.playing),
-      finished(other.finished),
-      looping(other.looping) {
+      finished(other.finished) {
     other.renderer = nullptr;
     other.frames.clear();
   }
 
   Animation& Animation::operator=(Animation&& other) noexcept {
     if (this != &other) {
-      freeFrames();
       renderer = other.renderer;
       frames = std::move(other.frames);
       playbackMode = other.playbackMode;
@@ -43,7 +42,6 @@ namespace Project::Handlers {
       forward = other.forward;
       playing = other.playing;
       finished = other.finished;
-      looping = other.looping;
 
       other.renderer = nullptr;
       other.frames.clear();
@@ -51,12 +49,10 @@ namespace Project::Handlers {
     return *this;
   }
 
-  Animation::~Animation() {
-    freeFrames();
-    logsManager.logMessage("Animation instance destroyed and textures freed.");
-  }
+  Animation::~Animation() = default;
 
   bool Animation::addFrame(const std::string& imagePath, Uint32 duration) {
+    if (duration == 0) return false;
     AnimationFrame frame;
     frame.future = resourcesHandler.loadTextureAsync(renderer, imagePath);
     frame.path = imagePath;
@@ -65,25 +61,20 @@ namespace Project::Handlers {
     return true;
   }
 
+  bool Animation::addFrame(SDL_Texture* texture, SDL_Rect source, Uint32 duration, std::string event) {
+    if (!texture || source.w <= 0 || source.h <= 0 || duration == 0) return false;
+    frames.push_back({texture, source, {}, {}, duration, std::move(event)});
+    return true;
+  }
+
   void Animation::setPlaybackMode(PlaybackMode mode) {
-    playbackMode = mode;
     switch (mode) {
       case PlaybackMode::ONCE:
-        looping = false;
-        break;
-
       case PlaybackMode::LOOP:
-        looping = true;
-        break;
-
       case PlaybackMode::PINGPONG:
-        looping = true;
-        forward = true;
-        break;
-
       case PlaybackMode::REVERSE:
-        looping = true;
-        currentFrameIndex = frames.empty() ? 0 : frames.size() - 1;
+        playbackMode = mode;
+        reset();
         break;
 
       default:
@@ -92,15 +83,10 @@ namespace Project::Handlers {
     }
   }
 
-  void Animation::play(bool reset) {
+  void Animation::play(bool restart) {
     playing = true;
     finished = false;
-
-    if (reset) {
-      currentFrameIndex = 0;
-      elapsedTime = 0;
-      forward = true;
-    }
+    if (restart) reset();
   }
 
   void Animation::stop() {
@@ -108,71 +94,61 @@ namespace Project::Handlers {
   }
 
   void Animation::reset() {
-    currentFrameIndex = 0;
+    currentFrameIndex = playbackMode == PlaybackMode::REVERSE && !frames.empty() ? frames.size() - 1 : 0;
     elapsedTime = 0;
     forward = true;
     finished = false;
   }
 
-  void Animation::update(Uint32 deltaTime) {
-    if (!playing || frames.empty() || finished) return;
-    
-    if (currentFrameIndex >= frames.size()) currentFrameIndex = 0;
-    if (frames.size() == 1) { if (playbackMode == PlaybackMode::ONCE) finished = true; return; }
-    elapsedTime += deltaTime;
-    if (elapsedTime >= frames[currentFrameIndex].duration) {
-      elapsedTime = 0;
-
-      switch (playbackMode) {
-        case PlaybackMode::LOOP:
-          currentFrameIndex = (currentFrameIndex + 1) % frames.size();
-          break;
-
-        case PlaybackMode::ONCE:
-          if (currentFrameIndex < frames.size() - 1) {
-            currentFrameIndex++;
-          } else {
-            finished = true;
-          }
-          break;
-
-        case PlaybackMode::PINGPONG:
-          if (forward) {
-            if (currentFrameIndex < frames.size() - 1) {
-              currentFrameIndex++;
-            } else {
-              forward = false;
-              currentFrameIndex--;
-            }
-          } else {
-            if (currentFrameIndex > 0) {
-              currentFrameIndex--;
-            } else {
-              forward = true;
-              if (!looping) finished = true;
-            }
-          }
-          break;
-
-        case PlaybackMode::REVERSE:
-          if (currentFrameIndex > 0) {
-            currentFrameIndex--;
-          } else {
-            if (looping) {
-              currentFrameIndex = frames.empty() ? 0 : frames.size() - 1;
-            } else {
-              finished = true;
-            }
-          }
-          break;
-      }
+  void Animation::update(double milliseconds) {
+    for (int i = 0; i < MaxStepsPerUpdate && milliseconds > 0; ++i) {
+      milliseconds = advance(milliseconds).remaining;
     }
   }
 
-  SDL_Texture* Animation::getCurrentFrameTexture() {
+  Animation::Step Animation::advance(double milliseconds) {
+    if (!playing || finished || frames.empty() || !std::isfinite(milliseconds) || milliseconds <= 0) {
+      return {0, false};
+    }
+    const double untilNext = frames[currentFrameIndex].duration - elapsedTime;
+    if (milliseconds < untilNext) {
+      elapsedTime += milliseconds;
+      return {0, false};
+    }
+
+    elapsedTime = 0;
+    const auto last = frames.size() - 1;
+    switch (playbackMode) {
+      case PlaybackMode::ONCE:
+        if (currentFrameIndex == last) {
+          finished = true;
+          return {milliseconds - untilNext, false};
+        }
+        ++currentFrameIndex;
+        break;
+      case PlaybackMode::LOOP:
+        currentFrameIndex = (currentFrameIndex + 1) % frames.size();
+        break;
+      case PlaybackMode::REVERSE:
+        currentFrameIndex = currentFrameIndex == 0 ? last : currentFrameIndex - 1;
+        break;
+      case PlaybackMode::PINGPONG:
+        if (last > 0) {
+          if (currentFrameIndex == 0) forward = true;
+          if (currentFrameIndex == last) forward = false;
+          if (forward) ++currentFrameIndex;
+          else --currentFrameIndex;
+        }
+        break;
+      default:
+        return {0, false};
+    }
+    return {milliseconds - untilNext, true};
+  }
+
+  const AnimationFrame* Animation::getCurrentFrame() {
     if (frames.empty()) return nullptr;
-    
-    if (currentFrameIndex >= frames.size()) currentFrameIndex = 0;
+
     AnimationFrame& frame = frames[currentFrameIndex];
     if (!frame.texture && frame.future.valid() &&
         frame.future.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -181,13 +157,15 @@ namespace Project::Handlers {
         logsManager.logError("Failed to load animation frame: " + frame.path);
       } else {
         frame.texture = tex;
+        frame.source = resourcesHandler.getTextureRegion(renderer, frame.path);
       }
     }
 
-    return frame.texture;
+    return &frame;
   }
 
-  void Animation::freeFrames() {
-    frames.clear();
+  SDL_Texture* Animation::getCurrentFrameTexture() {
+    const auto* frame = getCurrentFrame();
+    return frame ? frame->texture : nullptr;
   }
 }

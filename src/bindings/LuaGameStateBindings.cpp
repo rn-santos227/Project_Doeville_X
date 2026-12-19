@@ -1,6 +1,8 @@
 #include "LuaGameStateBindings.h"
 
 #include <cmath>
+#include <limits>
+#include <stdexcept>
 #include <string>
 #include <unordered_set>
 
@@ -8,7 +10,6 @@
 
 #include "assets/AssetsManager.h"
 #include "assets/map_asset/MapAsset.h"
-#include "assets/tile_asset/TileAsset.h"
 #include "components/ComponentType.h"
 #include "components/camera_component/CameraComponent.h"
 #include "components/graphics_component/GraphicsComponent.h"
@@ -30,8 +31,6 @@ namespace Project::Bindings::LuaBindings {
   using Project::Entities::EntitiesManager;
   using Project::Entities::Entity;
   using Project::Assets::AssetsManager;
-  using Project::Assets::MapAsset;
-  using Project::Assets::TileAsset;
   using Project::Factories::AssetsFactory;
   using Project::Factories::EntitiesFactory;
   using Project::Handlers::TileHandler;
@@ -165,43 +164,23 @@ namespace Project::Bindings::LuaBindings {
       return luaL_error(L, "Assets system not initialized for lua_loadMapAsset.");
     }
 
-    std::string assetId = luaL_checkstring(L, Constants::INDEX_ONE);
-    MapAsset* mapAsset = assetsManagerPtr->getMap(assetId);
-    if (!mapAsset) {
-      std::string error = "Map asset not found: " + assetId;
-      return luaL_error(L, error.c_str());
+    const char* assetId = luaL_checkstring(L, 1);
+    const auto x = luaL_optinteger(L, 2, 0);
+    const auto y = luaL_optinteger(L, 3, 0);
+    const char* sceneLayer = luaL_optstring(L, 4, "");
+    luaL_argcheck(L, x >= std::numeric_limits<int>::min() && x <= std::numeric_limits<int>::max(), 2, "x is out of range");
+    luaL_argcheck(L, y >= std::numeric_limits<int>::min() && y <= std::numeric_limits<int>::max(), 3, "y is out of range");
+    try {
+      const auto* mapAsset = assetsManagerPtr->getMap(assetId);
+      if (!mapAsset) throw std::runtime_error("Map asset not found: " + std::string(assetId));
+      TileHandler builder(*assetsManagerPtr);
+      state->setMapTiles(builder.buildMap(*mapAsset), {static_cast<int>(x), static_cast<int>(y)}, *mapAsset, sceneLayer);
+      lua_pushboolean(L, true);
+      return 1;
+    } catch (const std::exception& error) {
+      lua_pushstring(L, error.what());
     }
-
-    int tileW = Constants::DEFAULT_COMPONENT_SIZE;
-    int tileH = Constants::DEFAULT_COMPONENT_SIZE;
-    const auto& mappings = mapAsset->getTileMappings();
-    if (!mappings.empty()) {
-      auto tileAssetName = mappings.begin()->second;
-      TileAsset* tile = assetsManagerPtr->getTile(tileAssetName);
-      if (tile) {
-        tileW = tile->getTileWidth();
-        tileH = tile->getTileHeight();
-      }
-    }
-
-    int top = lua_gettop(L);
-    int x = 0;
-    int y = 0;
-    if (top >= Constants::INDEX_TWO && lua_isnumber(L, Constants::INDEX_TWO)) x = static_cast<int>(lua_tointeger(L, Constants::INDEX_TWO));
-    if (top >= Constants::INDEX_THREE && lua_isnumber(L, Constants::INDEX_THREE)) y = static_cast<int>(lua_tointeger(L, Constants::INDEX_THREE));
-
-    int mapW = mapAsset->getWidth() * tileW;
-    int mapH = mapAsset->getHeight() * tileH;
-    if ((state->getMapRect().w == 0 && state->getMapRect().h == 0) ||
-        state->getDimensionMode() == Project::States::DimensionMode::MAPPED) {
-      state->setMapSize(mapW, mapH);
-    }
-
-    TileHandler builder(state->getRenderer(), state->getLogsManager(), *assetsManagerPtr);
-    auto tiles = builder.buildMap(assetId);
-    state->setMapTiles(std::move(tiles), x, y, mapW, mapH);
-
-    return 0;
+    return lua_error(L);
   }
 
   int lua_resetState(lua_State* L) {

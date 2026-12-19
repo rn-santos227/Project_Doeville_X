@@ -4,10 +4,13 @@
 #include <chrono>
 #include <cmath>
 #include <future>
+#include <stdexcept>
 
 #include <SDL_image.h>
 
 #include "assets/texture_asset/TextureAsset.h"
+#include "entities/Entity.h"
+#include "handlers/animation/SpriteAnimationLoader.h"
 #include "handlers/camera/Camera.h"
 #include "handlers/camera/CameraHandler.h"
 #include "libraries/keys/Keys.h"
@@ -103,8 +106,8 @@ namespace Project::Components {
       }
     }
 
-    if (animationHandler && animationHandler->isAnimationActive()) {
-      animationHandler->update(static_cast<Uint32>(deltaTime * Constants::MILLISECONDS_PER_SECOND));
+    if (animationHandler->isAnimationActive() && (!owner || owner->isActive())) {
+      animationHandler->update(static_cast<double>(deltaTime) * Constants::MILLISECONDS_PER_SECOND);
     }
   }
 
@@ -114,10 +117,11 @@ namespace Project::Components {
     }
 
     const SDL_FRect renderRect = getRenderRect();
-    SDL_Texture* textureToRender = getTextureToRender();
-
-    if (textureToRender) {
-      renderTexture(textureToRender, renderRect);
+    const auto* frame = animationHandler->isAnimationActive() ? animationHandler->getCurrentFrame() : nullptr;
+    if (frame && frame->texture) {
+      renderTexture(frame->texture, frame->source, renderRect);
+    } else if (texture) {
+      renderTexture(texture, data.srcRect, renderRect);
     } else if (data.drawShape) {
       renderShape(renderRect);
     }
@@ -127,8 +131,15 @@ namespace Project::Components {
     const std::string assetName = luaStateWrapper.getTableString(tableName, Keys::ASSET_NAME, Constants::EMPTY_STRING);
     const std::string colorHex = luaStateWrapper.getTableString(tableName, Keys::COLOR_HEX, Constants::DEFAULT_SHAPE_COLOR_HEX);
     const int radius = static_cast<int>(luaStateWrapper.getTableNumber(tableName, Keys::RADIUS, 0));
-    const int width = static_cast<int>(luaStateWrapper.getTableNumber(tableName, Keys::WIDTH, Constants::DEFAULT_COMPONENT_SIZE));
-    const int height = static_cast<int>(luaStateWrapper.getTableNumber(tableName, Keys::HEIGHT, Constants::DEFAULT_COMPONENT_SIZE));
+    const auto shapeSize = [&](const char* key) {
+      const double value = luaStateWrapper.getTableNumber(tableName, key, Constants::DEFAULT_COMPONENT_SIZE);
+      if (!std::isfinite(value) || value < std::numeric_limits<int>::min() || value > std::numeric_limits<int>::max()) {
+        return Constants::DEFAULT_COMPONENT_SIZE;
+      }
+      return static_cast<int>(value);
+    };
+    const int width = shapeSize(Keys::WIDTH);
+    const int height = shapeSize(Keys::HEIGHT);
     const Uint8 alpha = static_cast<Uint8>(luaStateWrapper.getTableNumber(tableName, Keys::COLOR_ALPHA, Constants::FULL_ALPHA));
     const bool rotation = luaStateWrapper.getTableBoolean(tableName, Keys::ROTATION, false);
     const bool occ = luaStateWrapper.getTableBoolean(tableName, Keys::OCCLUDER, false);
@@ -170,15 +181,17 @@ namespace Project::Components {
       lua_pop(L, 1);
     }
 
+    Project::Assets::TextureAsset* sheet = nullptr;
     if (lodLevels.empty()) {
       if (!assetName.empty()) {
         auto* baseAsset = assetsManager.getAsset(assetName);
-        if (auto* textureAsset = dynamic_cast<Project::Assets::TextureAsset*>(baseAsset)) {
-          texture = textureAsset->getTexture();
+        sheet = dynamic_cast<Project::Assets::TextureAsset*>(baseAsset);
+        if (sheet) {
+          texture = sheet->getTexture();
           SDL_SetTextureBlendMode(texture, data.blendMode);
-          data.srcRect = textureAsset->getSourceRect();
-          data.destRect.w = textureAsset->getWidth();
-          data.destRect.h = textureAsset->getHeight();
+          data.srcRect = sheet->getSourceRect();
+          data.destRect.w = sheet->getWidth();
+          data.destRect.h = sheet->getHeight();
           data.drawShape = false;
           data.assetName = assetName;
         } else {
@@ -198,9 +211,40 @@ namespace Project::Components {
       }
     }
 
+    buildAnimation(luaStateWrapper, tableName, sheet);
     setRotationEnabled(rotation);
     setOccluder(occ);
     onAttach();
+  }
+
+  void GraphicsComponent::buildAnimation(Project::Utilities::LuaStateWrapper& lua, const std::string& tableName,
+                                         const Project::Assets::TextureAsset* sheet) {
+    auto* state = lua.get();
+    const int top = lua_gettop(state);
+    lua_getglobal(state, tableName.c_str());
+    if (lua_istable(state, -1)) {
+      lua_getfield(state, -1, Keys::ANIMATION);
+      if (!lua_isnil(state, -1)) {
+        try {
+          if (!sheet || !resourcesHandler) {
+            throw std::runtime_error("sprite animation requires a loaded asset_name and no LOD textures");
+          }
+          auto handler = Project::Handlers::loadSpriteAnimation(state, -1, *sheet, renderer, logsManager, *resourcesHandler);
+          const auto& frame = handler->getCurrentFrame()->source;
+          const double width = lua.getTableNumber(tableName, Keys::WIDTH, frame.w);
+          const double height = lua.getTableNumber(tableName, Keys::HEIGHT, frame.h);
+          if (!std::isfinite(width) || !std::isfinite(height) || width < 1 || height < 1 ||
+              width > std::numeric_limits<int>::max() || height > std::numeric_limits<int>::max()) {
+            throw std::runtime_error("sprite width and height must be positive and fit the renderer");
+          }
+          setPosition(data.destRect.x, data.destRect.y, static_cast<float>(width), static_cast<float>(height));
+          animationHandler = std::move(handler);
+        } catch (const std::exception& error) {
+          logsManager.logError("Invalid sprite animation for '" + tableName + "': " + error.what());
+        }
+      }
+    }
+    lua_settop(state, top);
   }
 
   void GraphicsComponent::applyStyle() {
@@ -325,7 +369,8 @@ namespace Project::Components {
   }
 
   SDL_Texture* GraphicsComponent::getBatchTexture() {
-    return getTextureToRender();
+    const auto* frame = animationHandler->isAnimationActive() ? animationHandler->getCurrentFrame() : nullptr;
+    return frame && frame->texture ? frame->texture : texture;
   }
 
   bool GraphicsComponent::isInFrustum(const Project::Handlers::Camera& cam) const {
@@ -382,16 +427,6 @@ namespace Project::Components {
     return renderRect;
   }
 
-  SDL_Texture* GraphicsComponent::getTextureToRender() {
-    if (animationHandler && animationHandler->isAnimationActive()) {
-      SDL_Texture* animTexture = animationHandler->getCurrentFrameTexture();
-      if (animTexture) {
-        return animTexture;
-      }
-    }
-    return texture;
-  }
-
   bool GraphicsComponent::isInCameraView() const {
     if (!cameraHandler) return true;
     const SDL_FRect cullRect = cameraHandler->getCullingRect();
@@ -434,8 +469,8 @@ namespace Project::Components {
     }
   }
 
-  void GraphicsComponent::renderTexture(SDL_Texture* textureToRender, const SDL_FRect& renderRect) {
-    const SDL_Rect* src = (data.srcRect.w > 0 && data.srcRect.h > 0) ? &data.srcRect : nullptr;
+  void GraphicsComponent::renderTexture(SDL_Texture* textureToRender, const SDL_Rect& source, const SDL_FRect& renderRect) {
+    const SDL_Rect* src = source.w > 0 && source.h > 0 ? &source : nullptr;
     if (data.rotationEnabled) {
       SDL_RenderCopyExF(renderer, textureToRender, src, &renderRect, data.rotation, nullptr, SDL_FLIP_NONE);
     } else {

@@ -181,7 +181,9 @@ namespace Project::Core {
   void GameEngine::handleEvents() {
     SDL_Event event;
     while (SDL_PollEvent(&event) != 0) {
-      if (Project::Helpers::checkNotNull(logsManager, keyHandler.get(), "KeyHandler is null.")) {
+      const bool handledByUi = gameStateManager && (event.type == SDL_KEYDOWN || event.type == SDL_CONTROLLERBUTTONDOWN) &&
+        (!keyHandler || !keyHandler->isGameFrozen()) && gameStateManager->handleUiInput(event);
+      if (!handledByUi && Project::Helpers::checkNotNull(logsManager, keyHandler.get(), "KeyHandler is null.")) {
         keyHandler->handleInput(event);
       }
       if (Project::Helpers::checkNotNull(logsManager, mouseHandler.get(), "MouseHandler is null.")) {

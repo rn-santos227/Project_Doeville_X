@@ -7,3 +7,18 @@
   font-size: 18;
   font-color: #BCCAE0;
 }
+
+.physics_ball {
+  font-size: 18;
+  font-color: #F9DC8C;
+}
+
+.physics_platform {
+  font-size: 18;
+  font-color: #8EA6CB;
+}
+
+.physics_floor {
+  font-size: 18;
+  font-color: #A2DEB2;
+}

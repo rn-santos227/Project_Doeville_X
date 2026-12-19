@@ -26,6 +26,7 @@ namespace Project::Components {
     TRANSFORM,
     VISION,
     SOUND_EFFECT,
+    PARTICLE_EMITTER,
     UNKNOWN
   };
 }

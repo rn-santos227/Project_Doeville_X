@@ -28,6 +28,7 @@ namespace Project::Factories {
 
     EntityPtr createEntityFromLua(const std::string& scriptPath);
     EntityPtr cloneEntity(const std::string& entityName);
+    EntityPtr createMapCollider(const std::vector<SDL_Rect>& rects, int layer, Components::CollisionMask mask);
 
     bool hasEntityTemplate(const std::string& entityName) const;
     bool isEntityGlobal(const std::string& entityName) const;

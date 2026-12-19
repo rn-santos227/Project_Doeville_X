@@ -3,6 +3,7 @@
 #include <filesystem>
 
 #include "bindings/LuaBindings.h"
+#include "libraries/categories/ComponentCategories.h"
 #include "libraries/constants/ScriptConstants.h"
 #include "libraries/keys/Keys.h"
 #include "states/GameStateManager.h"
@@ -50,6 +51,29 @@ namespace Project::Factories {
 
   bool EntitiesFactory::hasEntityTemplate(const std::string& entityName) const {
     return entityTemplates.find(entityName) != entityTemplates.end();
+  }
+
+  EntitiesFactory::EntityPtr EntitiesFactory::createMapCollider(const std::vector<SDL_Rect>& rects, int layer,
+                                                               Components::CollisionMask mask) {
+    auto entity = Project::Helpers::EntityPool::getInstance().make_unique(EntityCategory::OBSTACLE, logsManager, componentsFactory);
+    entity->setEntityName("tilemap");
+    entity->addAttribute(Project::Entities::EntityAttribute::UNBOUNDED);
+    const auto& origin = rects.front();
+    const float x = static_cast<float>(origin.x), y = static_cast<float>(origin.y);
+    entity->setPosition(x, y);
+    Entity::ComponentPtr component(new Components::BoundingBoxComponent(logsManager, nullptr, nullptr, {}),
+      [](Components::BaseComponent* ptr) { delete ptr; });
+    auto& box = static_cast<Components::BoundingBoxComponent&>(*component);
+    box.setSolid(true);
+    box.setCollisionLayer(layer);
+    box.setCollisionMask(mask);
+    for (const auto& rect : rects) {
+      box.addBox({static_cast<float>(rect.x - origin.x), static_cast<float>(rect.y - origin.y),
+                  static_cast<float>(rect.w), static_cast<float>(rect.h)});
+    }
+    box.setEntityPosition(x, y);
+    entity->addComponent(Libraries::Categories::Components::BOUNDING_BOX_COMPONENT, std::move(component));
+    return entity;
   }
 
   bool EntitiesFactory::isEntityGlobal(const std::string& entityName) const {

@@ -45,3 +45,48 @@ GraphicsComponent = {
   active = true
 }
 ```
+
+## Tilesets and tilemaps
+
+Import a PNG tileset with the width and height of one cell. The image must be
+an exact grid with no margins or spacing. Reimport keeps the stable ID and
+cell size and checks that the replacement image still fits the grid.
+
+```sh
+python -B tools/game_project.py import path/to/project artwork/tiles.png --id level.tiles --type tileset --tile-size 16 16
+python -B tools/game_project.py reimport path/to/project level.tiles
+```
+
+Author a map asset under `scripts/assets/` in a file ending in `.asset.lua`.
+Use rows of equal length. Tile IDs start at `1` in the PNG's top-left cell
+and increase left to right, then top to bottom. A `0` cell is empty. Maps
+support up to 4,096 cells on either axis and 262,144 cells in total.
+
+```lua
+function getAsset()
+  return {
+    name = "level.start",
+    category = "map",
+    tileset = "level.tiles",
+    solid_tiles = { 2 },
+    collision_layer = 3,
+    map = {
+      { 1, 1, 0, 1 },
+      { 2, 2, 2, 2 }
+    }
+  }
+end
+```
+
+Load the map in the state's `initialize()` with
+`loadMapAsset("level.start", 64, 128)`. The two optional coordinates place
+the map in world space. The renderer draws it behind entities and scrolls
+with the camera. A `MAPPED` state uses one map for its world bounds. A
+`BOUNDED` state clips the tiles and their colliders to its configured bounds.
+
+Only IDs in `solid_tiles` block movement. The static tile colliders use the
+same [collision layers, masks, and raycasts](PHYSICS.md) as entity colliders.
+`collision_layer` defaults to `1` and `collision_mask` defaults to all layers.
+In a state with scene layers, solid tiles go into the first camera-following
+layer by default. Pass the target gameplay layer as the fourth argument to
+`loadMapAsset` when bodies in a different layer should collide with the tiles.

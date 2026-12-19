@@ -67,6 +67,8 @@ BoundingBoxComponent = {
 | Physics `friction` | Linear deceleration during free movement, in distance units per second squared. |
 | `density` | Exponential velocity decay per second. It preserves movement direction. |
 | Bounding-box `friction` | Coulomb friction at contact; combined using the geometric mean of both surfaces. |
+| `collision_layer` | Collider membership, an integer from 1 to 32. Defaults to layer 1. |
+| `collision_mask` | Unsigned 32-bit bit mask of layers the collider accepts. Defaults to `0xffffffff` (all layers). |
 | `restitution` | Bounce coefficient clamped to 0–1; contact uses the lower value from the participating bodies and bounding boxes. |
 | `damping` | Additional exponential decay after contact with a fixed collider. |
 
@@ -90,8 +92,51 @@ velocity; `stick` stops both axes. Separating bodies receive no additional bounc
 Penetration correction is weighted by inverse mass and adds a small separation
 margin to prevent repeated overlap. Ignored entities are matched by name or ID.
 
+Contacts and trigger events require both colliders' masks to include the other
+collider's layer. Pathfinding applies the same filter when the mover has a
+collider. To accept layers 2 and 4, use
+`collision_mask = (1 << (2 - 1)) | (1 << (4 - 1))` in `BoundingBoxComponent`.
+A zero mask disables contacts and trigger events for that collider. Invalid
+filter values log a warning and disable the invalid layer or mask.
+
 This is a discrete solver with adaptive collision steps, bounded to 256 steps
 per update and 256 collision steps per integration step. It is not an exact
 time-of-impact solver: extremely small colliders, large elapsed times, and deep
 stacks can exceed its practical limits. Rotation is integrated separately;
 contact impulses do not calculate rotational inertia or contact-point torque.
+
+## Raycasts from Lua
+
+Call `physics.raycast` in a state script with a start and an end in world
+coordinates. It returns the nearest surface hit along the segment, or `nil`
+for a miss or a zero-length segment. A segment starting inside a shape can hit
+its exit. The query reads live colliders, including during state initialization.
+
+```lua
+local hit = physics.raycast(64, 100, 400, 100, {
+  mask = (1 << (2 - 1)) | (1 << (4 - 1)),
+  layer = 1,
+  ignore = "player.main",
+  include_triggers = true
+})
+if hit then
+  print(hit.id, hit.x, hit.y, hit.normal_x, hit.normal_y, hit.distance)
+end
+```
+
+| Option | Effect |
+| --- | --- |
+| `mask` | Select target layers. Defaults to all layers. |
+| `layer` | When supplied, require targets' collision masks to include this ray layer. |
+| `ignore` | Skip the entity with this ID. |
+| `include_triggers` | Include non-solid trigger colliders. Defaults to `false`. |
+
+The hit also includes `fraction` (0–1 along the segment), `layer` (the target's
+collision layer), and `trigger` (whether the target is a trigger). Raycasts check
+active colliders in the current state, its active scene layers, and global
+entities. Ghost surfaces are excluded. Queries test rectangle, rotated rectangle,
+circle, polygon, and capsule geometry without invoking collision callbacks.
+
+In the standalone starter, press **R** or the **right stick button** to cast
+rays restricted to layers 2 and 3. The ball passes through decorative tiles
+and the layer 2 platform, then lands on the solid tiles in layer 3.

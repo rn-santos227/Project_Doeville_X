@@ -11,7 +11,15 @@ Use the [scene editor](EDITOR.md) to edit its starting layout.
 Press **Tab** or gamepad **Start** to open [Controls](INPUT.md) and change
 the starter's keyboard and gamepad bindings.
 The starter plays a streamed WAV-backed theme and a sampled counter effect.
-Press **M** or click the **left stick** to open the [Audio settings](AUDIO.md).
+Press **M** or click the **left stick** to open the [Audio settings](AUDIO.md)
+panel. Its sliders and Back button support keyboard and gamepad navigation.
+[Anchored UI panels](UI.md)
+Press **R** or click the **right stick** to drop a ball through the decorative
+grass and onto the solid stone floor. [Tilesets and tilemaps](ASSETS.md#tilesets-and-tilemaps)
+When the counter increases, the robot cheers and a frame event plays the
+counter sound. [Sprite animation](ANIMATION.md)
+The antenna emits continuously, and the cheer releases a burst of gold
+sparks. [Particle emitters](PARTICLES.md)
 
 ```sh
 python -B tools/game_project.py build projects/starter

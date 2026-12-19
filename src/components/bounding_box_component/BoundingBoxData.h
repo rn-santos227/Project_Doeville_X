@@ -3,6 +3,8 @@
 
 #include "SurfaceType.h"
 
+#include <cstdint>
+#include <limits>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -12,6 +14,14 @@
 #include "libraries/constants/Constants.h"
 
 namespace Project::Components {
+  using CollisionMask = std::uint32_t;
+  constexpr int CollisionLayerCount = std::numeric_limits<CollisionMask>::digits;
+  constexpr CollisionMask AllCollisionLayers = std::numeric_limits<CollisionMask>::max();
+
+  constexpr CollisionMask collisionLayerBit(int layer) {
+    return layer >= 1 && layer <= CollisionLayerCount ? CollisionMask{1} << (layer - 1) : 0;
+  }
+
   struct BoundingBoxData {
     SurfaceType surfaceType = SurfaceType::REST;
 
@@ -22,6 +32,9 @@ namespace Project::Components {
     std::vector<Project::Utilities::Capsule> capsules;
 
     std::unordered_set<std::string> ignoredEntities;
+
+    int collisionLayer = 1;
+    CollisionMask collisionMask = AllCollisionLayers;
 
     float friction = Project::Libraries::Constants::DEFAULT_FRICTION;
     float restitution = Project::Libraries::Constants::DEFAULT_BOUNCE_FACTOR;

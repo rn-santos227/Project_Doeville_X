@@ -2,6 +2,7 @@
 
 #include "assets/AssetsManager.h"
 #include "components/behavior_component/BehaviorComponent.h"
+#include "components/particle_emitter_component/ParticleEmitterComponent.h"
 #include "components/sound_effect_component/SoundEffectComponent.h"
 #include "handlers/input/KeyActionResolver.h"
 #include "handlers/input/KeyCodeResolver.h"
@@ -102,6 +103,14 @@ namespace Project::Factories {
     }
 
     switch (type) {
+      case ComponentType::PARTICLE_EMITTER: {
+        auto component = std::make_unique<Project::Components::ParticleEmitterComponent>(renderer, cameraHandler, assetsManager, logsManager);
+        component->build(luaStateWrapper, tableName);
+        component->setActive(luaStateWrapper.getTableBoolean(tableName, Keys::ACTIVE, true));
+        component->setClass(luaStateWrapper.getTableString(tableName, Keys::CLASS, Constants::EMPTY_STRING));
+        return ComponentPtr(component.release(), [](BaseComponent* base) { delete base; });
+      }
+
       case ComponentType::BOUNDING_BOX: {
         SDL_Color defaultColor = Constants::DEFAULT_DEBUG_TEXT_COLOR;
         SDL_Color debugColor = configReader.getColorValue(Keys::FONT_SECTION, Keys::FONT_DEFAULT_COLOR, defaultColor);

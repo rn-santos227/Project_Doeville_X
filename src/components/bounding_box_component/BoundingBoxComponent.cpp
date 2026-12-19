@@ -110,6 +110,28 @@ namespace Project::Components {
     lua_State* L = luaStateWrapper.get();
     lua_getglobal(L, tableName.c_str());
     if (lua_istable(L, -1)) {
+      lua_getfield(L, -1, Keys::COLLISION_LAYER);
+      if (!lua_isnil(L, -1)) {
+        const auto layer = lua_tointeger(L, -1);
+        if (lua_isinteger(L, -1) && layer >= 1 && layer <= CollisionLayerCount) {
+          setCollisionLayer(static_cast<int>(layer));
+        } else {
+          logsManager.logWarning(tableName + ": collision_layer must be an integer from 1 to 32");
+          setCollisionLayer(0);
+        }
+      }
+      lua_pop(L, 1);
+      lua_getfield(L, -1, Keys::COLLISION_MASK);
+      if (!lua_isnil(L, -1)) {
+        const auto mask = lua_tointeger(L, -1);
+        if (lua_isinteger(L, -1) && mask >= 0 && mask <= AllCollisionLayers) {
+          setCollisionMask(static_cast<CollisionMask>(mask));
+        } else {
+          logsManager.logWarning(tableName + ": collision_mask must be an unsigned 32-bit integer");
+          setCollisionMask(0);
+        }
+      }
+      lua_pop(L, 1);
       lua_getfield(L, -1, Keys::BOXES);
       if (lua_istable(L, -1)) {
         lua_pushnil(L);

@@ -22,7 +22,9 @@ namespace Project::Factories {
       Project::Handlers::ResourcesHandler& resourcesHandler,
       Project::States::GameStateManager& gameStateManager,
       Project::Factories::EntitiesFactory& entitiesFactory,
-      Project::Factories::LayersFactory& layersFactory
+      Project::Factories::LayersFactory& layersFactory,
+      Project::Handlers::KeyHandler& keyHandler,
+      Project::Assets::AssetsManager& assetsManager
     );
 
     bool createStateFromLua(SDL_Renderer* renderer, const std::string& scriptPath);
@@ -34,6 +36,8 @@ namespace Project::Factories {
     Project::Factories::EntitiesFactory& entitiesFactory;
     Project::Factories::LayersFactory& layersFactory;
     Project::Platform::Platform& platform;
+    Project::Handlers::KeyHandler& keyHandler;
+    Project::Assets::AssetsManager& assetsManager;
   };
 }
 

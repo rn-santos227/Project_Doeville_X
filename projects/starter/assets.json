@@ -6,6 +6,20 @@
       "source": "artwork/grass.png",
       "sha256": "440cad81c321e74ae2d27b4ab05734659eda5316dc7e8cabe22839406074fbf9"
     },
+    "starter.platforms": {
+      "type": "tileset",
+      "source": "artwork/platforms.png",
+      "tile_size": [
+        16,
+        16
+      ],
+      "sha256": "438a562ada6d474ea95420d9070481afb046983e0345e580954b1929c246dc14"
+    },
+    "starter.robot": {
+      "type": "texture",
+      "source": "artwork/robot.png",
+      "sha256": "c0334736230899330b8a8c139a11853c0fae6cb230898d3b55bcad684bde182a"
+    },
     "starter.theme": {
       "type": "music",
       "source": "audio/theme.wav",

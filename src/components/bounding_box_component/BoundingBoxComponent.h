@@ -43,6 +43,15 @@ namespace Project::Components {
 
     bool isInteractive() const;
 
+    int getCollisionLayer() const { return data.collisionLayer; }
+    CollisionMask getCollisionMask() const { return data.collisionMask; }
+    void setCollisionLayer(int value) { data.collisionLayer = value; }
+    void setCollisionMask(CollisionMask value) { data.collisionMask = value; }
+    bool canCollideWith(const BoundingBoxComponent& other) const {
+      return (getCollisionMask() & collisionLayerBit(other.getCollisionLayer())) &&
+             (other.getCollisionMask() & collisionLayerBit(getCollisionLayer()));
+    }
+
     bool handleSurfaceInteraction(
       Project::Components::SurfaceType surface,
       Project::Entities::Entity* target,

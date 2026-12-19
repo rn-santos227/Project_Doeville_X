@@ -96,6 +96,13 @@ namespace Project::Assets {
     return loadImage() && sourceRect.w > 0 && sourceRect.h > 0;
   }
 
+  bool TextureAsset::loadTileset(const std::string& id, const std::string& path, SDL_Point cell) {
+    if (cell.x <= 0 || cell.y <= 0 || !loadImported(id, path) ||
+        sourceRect.w % cell.x != 0 || sourceRect.h % cell.y != 0) return false;
+    tileSize = cell;
+    return true;
+  }
+
   bool TextureAsset::loadImage() {
     data.category = AssetCategory::TEXTURE;
     data.texture = resourcesHandler.loadTexture(renderer, data.path);

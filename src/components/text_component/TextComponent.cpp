@@ -40,7 +40,7 @@ namespace Project::Components {
   }
 
   void TextComponent::update(float deltaTime) {
-    animationHandler.update(static_cast<Uint32>(deltaTime * Constants::MILLISECONDS_PER_SECOND));
+    animationHandler.update(static_cast<double>(deltaTime) * Constants::MILLISECONDS_PER_SECOND);
   }
 
   void TextComponent::render() {
@@ -60,9 +60,10 @@ namespace Project::Components {
     }
 
     if (animationHandler.isAnimationActive()) {
-      SDL_Texture* frame = animationHandler.getCurrentFrameTexture();
-      if (frame) {
-        SDL_RenderCopy(renderer, frame, nullptr, &data.rect);
+      const auto* frame = animationHandler.getCurrentFrame();
+      if (frame && frame->texture) {
+        const SDL_Rect* source = frame->source.w > 0 && frame->source.h > 0 ? &frame->source : nullptr;
+        SDL_RenderCopy(renderer, frame->texture, source, &data.rect);
       }
     }
 

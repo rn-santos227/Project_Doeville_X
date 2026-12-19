@@ -65,9 +65,20 @@ namespace Project::Components {
       float distance;
     };
 
-    static RayHit castRay(const Project::Entities::EntitiesManager& manager,
+    struct GraphicsOccluder {
+      SDL_FRect bounds;
+      Project::Entities::Entity* owner;
+    };
+
+    struct Occluders {
+      std::vector<const BoundingBoxComponent*> colliders;
+      std::vector<GraphicsOccluder> graphics;
+    };
+
+    static Occluders collectOccluders(const Project::Entities::EntitiesManager& manager,
       const Project::Entities::Entity* observer, const Project::Entities::Entity* ignoredTarget,
-      SDL_FPoint start, SDL_FPoint direction, float distance);
+      SDL_FPoint center, float range);
+    static RayHit castRay(const Occluders& occluders, SDL_FPoint start, SDL_FPoint direction, float distance);
     static bool rayIntersectsAABB(const float origin[2], const float dir[2], const SDL_FRect& rect, float& outT);
     void castRays();
   };

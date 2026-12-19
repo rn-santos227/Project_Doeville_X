@@ -28,6 +28,8 @@
 #include "services/styling/StyleProperty.h"
 #include "utilities/logs_manager/LogsManager.h"
 
+namespace Project::Assets { class TextureAsset; }
+
 namespace Project::Components {
   class GraphicsComponent : public BaseComponent, public PositionableComponent, public TextureHolder, public Project::Interfaces::Rotatable, public Project::Interfaces::Stylable  {
   public:
@@ -136,10 +138,10 @@ namespace Project::Components {
     bool occluder = false;
 
     SDL_FRect getRenderRect() const;
-    SDL_Texture* getTextureToRender();
-    
+    void buildAnimation(Project::Utilities::LuaStateWrapper& lua, const std::string& tableName,
+                        const Project::Assets::TextureAsset* sheet);
     void checkAsyncTextureLoad();
-    void renderTexture(SDL_Texture* texture, const SDL_FRect& renderRect);
+    void renderTexture(SDL_Texture* texture, const SDL_Rect& source, const SDL_FRect& renderRect);
     void renderShape(const SDL_FRect& renderRect);
     void renderCircleShape(const SDL_FRect& renderRect);
     void renderRectShape(const SDL_FRect& renderRect);

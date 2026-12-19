@@ -63,25 +63,33 @@ namespace Project::Factories {
 
     std::ifstream input(registry);
     std::string line;
-    if (!std::getline(input, line) || (line != "DOEVILLE_ASSETS 1" && line != "DOEVILLE_ASSETS 2"))
+    if (!std::getline(input, line) || (line != "DOEVILLE_ASSETS 1" && line != "DOEVILLE_ASSETS 2" &&
+                                      line != "DOEVILLE_ASSETS 3"))
       importError("Invalid or unsupported imported asset registry: " + registry);
     const bool legacy = line == "DOEVILLE_ASSETS 1";
+    const bool supportsTilesets = line == "DOEVILLE_ASSETS 3";
     while (std::getline(input, line)) {
       std::string type = "texture", id = line;
+      SDL_Point cell{};
       if (!legacy) {
         std::istringstream entry(line);
         std::string extra;
-        if (!(entry >> type >> id) || entry >> extra) importError("Invalid imported asset entry: " + line);
+        if (!(entry >> type >> id)) importError("Invalid imported asset entry: " + line);
+        if (type == "tileset" && (!supportsTilesets || !(entry >> cell.x >> cell.y) ||
+                                  cell.x <= 0 || cell.y <= 0)) importError("Invalid imported tileset entry: " + line);
+        if (entry >> extra) importError("Invalid imported asset entry: " + line);
       }
       if (!validAssetId(id)) importError("Invalid imported asset ID: " + id);
       if (assetsManager.hasAsset(id)) importError("Duplicate asset ID: " + id);
-      if (type != "texture" && type != "sound" && type != "music") importError("Unknown imported asset type: " + type);
-      const auto path = directory + type + "-" + id + (type == "texture" ? ".png" : ".pcm");
+      const bool image = type == "texture" || type == "tileset";
+      if (!image && type != "sound" && type != "music") importError("Unknown imported asset type: " + type);
+      const auto path = directory + type + "-" + id + (image ? ".png" : ".pcm");
       if (resourcesHandler.getResourcePath(path).empty()) importError("Invalid imported asset path: " + path);
-      if (type == "texture") {
+      if (image) {
         auto asset = std::make_unique<TextureAsset>(renderer, logsManager, resourcesHandler);
-        if (!asset->loadImported(id, path)) importError("Failed to load imported texture '" + id + "': " + path);
-        logsManager.logMessage("Imported texture '" + id + "' loaded (" + std::to_string(asset->getWidth()) +
+        const bool loaded = type == "tileset" ? asset->loadTileset(id, path, cell) : asset->loadImported(id, path);
+        if (!loaded) importError("Failed to load imported " + type + " '" + id + "': " + path);
+        logsManager.logMessage("Imported " + type + " '" + id + "' loaded (" + std::to_string(asset->getWidth()) +
           "x" + std::to_string(asset->getHeight()) + ").");
         assetsManager.addAsset(id, std::move(asset));
       } else {

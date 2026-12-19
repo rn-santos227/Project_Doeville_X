@@ -101,11 +101,11 @@ namespace Project::Assets {
       return false;
     }
 
-    if (tileData.width == 0 || tileData.height == 0) {
-      SDL_QueryTexture(data.texture, nullptr, nullptr, &tileData.width, &tileData.height);
-    }
+    const auto region = resourcesHandler.getTextureRegion(renderer, data.path);
+    if (tileData.width == 0) tileData.width = region.w;
+    if (tileData.height == 0) tileData.height = region.h;
 
-    tileData.rect = {tileData.x, tileData.y, tileData.width, tileData.height};
+    tileData.rect = {region.x + tileData.x, region.y + tileData.y, tileData.width, tileData.height};
     if (tileData.color) {
       setColor(*tileData.color);
     }

@@ -20,6 +20,7 @@
 #include "states/GameState.h"
 #include "utilities/navigation/Pathfinding.h"
 #include "utilities/physics/PhysicsUtils.h"
+#include "utilities/physics/Raycast.h"
 
 using namespace Project::Components;
 using namespace Project::Utilities;
@@ -451,6 +452,81 @@ int main() {
       world.step();
       near(body->getX(), 10); near(body->getPhysicsComponent()->getVelocityX(), 600);
       near(trigger->getLuaStateWrapper().getGlobalNumber("hits"), 1);
+    }},
+    {"contacts and triggers require both collision masks", [&] {
+      auto body = world.body("body", 0, 0, 0.5f, 0.5f);
+      auto trigger = world.body("trigger", 2, -1, 1, 3, false);
+      auto excluded = world.body("excluded-wall", 4, -1, 1, 3, false);
+      auto wall = world.body("wall", 8, -1, 1, 3, false);
+      body->getBoundingBoxComponent()->setCollisionMask(collisionLayerBit(3) | collisionLayerBit(32));
+      excluded->getBoundingBoxComponent()->setCollisionLayer(3);
+      excluded->getBoundingBoxComponent()->setCollisionMask(collisionLayerBit(3));
+      wall->getBoundingBoxComponent()->setCollisionLayer(32);
+      auto* box = trigger->getBoundingBoxComponent();
+      box->setSolid(false);
+      box->setSurfaceType(SurfaceType::TRIGGER_EVENT);
+      require(trigger->getLuaStateWrapper().loadScriptFromString("hits=0; function onTrigger() hits=hits+1 end"),
+        "Lua trigger setup failed");
+      body->getPhysicsComponent()->setVelocity(600, 0);
+      world.step();
+      near(trigger->getLuaStateWrapper().getGlobalNumber("hits"), 0);
+      require(body->getX() > 4 && body->getX() < 8 && body->getPhysicsComponent()->getVelocityX() < 0,
+        "the mover should pass the excluded wall and bounce off layer 32");
+    }},
+    {"raycasts use current collider shapes and query filters", [&] {
+      World fixture;
+      Project::States::GameState state(nullptr, fixture.logs, fixture.resources);
+      state.setEntitiesManager(std::shared_ptr<Project::Entities::EntitiesManager>(&fixture.manager, [](auto*) {}));
+      auto trigger = fixture.body("trigger", 2, -1, 1, 2, false);
+      auto* sensor = trigger->getBoundingBoxComponent();
+      sensor->setSolid(false);
+      sensor->setSurfaceType(SurfaceType::TRIGGER_EVENT);
+      auto circle = fixture.body("circle", 8, 0, 2, 2, false, true);
+      circle->getBoundingBoxComponent()->setCollisionLayer(32);
+      circle->getBoundingBoxComponent()->setCollisionMask(collisionLayerBit(4));
+      auto shape = fixture.body("shape", 14, 0, 2, 2, false);
+      auto* box = shape->getBoundingBoxComponent();
+      box->setCollisionLayer(3);
+      box->clearShapes();
+      box->addCapsule({{0, 0}, {4, 0}, 1});
+      auto hit = raycast(state, {0, 0}, {20, 0});
+      require(hit && hit->entityId == "circle" && !hit->trigger, "default ray should hit the circle first");
+      near(hit->point.x, 6);
+      near(hit->normal.x, -1);
+      near(hit->fraction, 0.3f);
+      RaycastOptions options;
+      options.includeTriggers = true;
+      hit = raycast(state, {0, 0}, {20, 0}, options);
+      require(hit && hit->entityId == "trigger" && hit->trigger, "opt-in ray should hit the trigger");
+      options.ignoreId = "trigger";
+      options.layer = 1;
+      hit = raycast(state, {0, 0}, {20, 0}, options);
+      require(hit && hit->entityId == "shape", "layer and ignore ID should exclude both closer targets");
+      near(hit->point.x, 13);
+      near(hit->normal.x, -1);
+      options.mask = collisionLayerBit(32);
+      require(!raycast(state, {0, 0}, {20, 0}, options), "target mask should exclude the ray's layer");
+      options.layer = 4;
+      hit = raycast(state, {8, 0}, {10, 0}, options);
+      require(hit && hit->entityId == "circle", "ray starting inside should hit the exit at its endpoint");
+      near(hit->normal.x, 1);
+      near(hit->distance, 2);
+      require(!raycast(state, {0, 0}, {0, 0}), "zero-length ray should miss");
+      box->clearShapes();
+      box->addPolygon({{0, -2}, {0, 2}, {4, 0}});
+      options.mask = collisionLayerBit(3);
+      hit = raycast(state, {0, 0}, {20, 0}, options);
+      require(hit && hit->entityId == "shape", "ray should hit a clockwise polygon");
+      near(hit->point.x, 14);
+      near(hit->normal.x, -1);
+      box->clearShapes();
+      box->addBox({0, 0, 4, 2});
+      box->setRotationEnabled(true);
+      box->setRotation(90);
+      hit = raycast(state, {0, 0}, {20, 0}, options);
+      require(hit && hit->entityId == "shape", "ray should hit the rotated box");
+      near(hit->point.x, 15);
+      near(hit->normal.x, -1);
     }},
     {"destroy callbacks do not invalidate physics iteration", [&] {
       auto doomed = world.body("a-doomed", 0, 0, 1, 1);

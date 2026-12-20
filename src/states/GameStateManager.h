@@ -45,6 +45,7 @@ namespace Project::States {
     void popState();
     
     void update(float deltaTime);
+    bool handleUiInput(const SDL_Event& event);
     void render();
     void reset();
 

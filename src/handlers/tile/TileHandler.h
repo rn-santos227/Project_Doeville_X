@@ -1,13 +1,11 @@
 #ifndef TILE_HANDLER_H
 #define TILE_HANDLER_H
 
-#include <string>
 #include <vector>
 #include <SDL.h>
 
 #include "assets/AssetsManager.h"
 #include "assets/map_asset/MapAsset.h"
-#include "utilities/logs_manager/LogsManager.h"
 
 namespace Project::Handlers {
   struct BuiltTile {
@@ -17,17 +15,21 @@ namespace Project::Handlers {
     bool passable;
   };
 
+  struct BuiltMap {
+    std::vector<BuiltTile> tiles;
+    SDL_Point cell{};
+    SDL_Point size{};
+  };
+
   class TileHandler {
   public:
-    TileHandler(SDL_Renderer* renderer, Project::Utilities::LogsManager& logsManager, Project::Assets::AssetsManager& assetsManager);
-    ~TileHandler() = default;
+    explicit TileHandler(Assets::AssetsManager& assetsManager) : assetsManager(assetsManager) {}
 
-    std::vector<BuiltTile> buildMap(const std::string& mapAssetId);
+    BuiltMap buildMap(const Assets::MapAsset& map);
  
   private:
-    SDL_Renderer* renderer;
-    Project::Assets::AssetsManager& assetsManager;
-    Project::Utilities::LogsManager& logsManager;
+    BuiltMap buildTilesetMap(const Assets::MapAsset& map);
+    Assets::AssetsManager& assetsManager;
   };
 }
 

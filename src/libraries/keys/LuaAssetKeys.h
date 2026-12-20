@@ -13,6 +13,8 @@ namespace Project::Libraries::Keys {
   constexpr const char* LUA_ASSET_MAP = "map";
   constexpr const char* LUA_ASSET_MAP_FILE = "mapFile";
   constexpr const char* LUA_ASSET_TILES = "tiles";
+  constexpr const char* LUA_ASSET_TILESET = "tileset";
+  constexpr const char* LUA_ASSET_SOLID_TILES = "solid_tiles";
   constexpr const char* LUA_ASSET_WIDTH = "width";
   constexpr const char* LUA_ASSET_X = "x";
   constexpr const char* LUA_ASSET_Y = "y";

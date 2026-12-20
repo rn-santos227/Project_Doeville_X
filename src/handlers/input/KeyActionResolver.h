@@ -8,6 +8,7 @@ namespace Project::Handlers {
   class KeyActionResolver {
   public:
     static KeyAction resolve(std::string_view name);
+    static std::string_view name(KeyAction action);
   };
 }
 

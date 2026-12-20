@@ -1,7 +1,6 @@
 #include "SceneSnapshot.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -19,6 +18,7 @@
 #include "factories/entity/EntitiesFactory.h"
 #include "libraries/keys/Keys.h"
 #include "states/GameState.h"
+#include "utilities/atomic_file/AtomicFile.h"
 
 namespace Project::Scenes {
   namespace {
@@ -193,34 +193,6 @@ namespace Project::Scenes {
       return result;
     }
 
-    class TemporarySave {
-    public:
-      explicit TemporarySave(const fs::path& parent) {
-        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-        for (int attempt = 0; attempt < 64; ++attempt) {
-          auto candidate = parent / (".scene-" + std::to_string(stamp) + "-" + std::to_string(attempt));
-          if (fs::create_directory(candidate)) {
-            directory = std::move(candidate);
-            path = directory / "snapshot";
-            return;
-          }
-        }
-        throw std::runtime_error("Could not reserve a temporary scene save");
-      }
-
-      ~TemporarySave() {
-        std::error_code ignored;
-        fs::remove(path, ignored);
-        fs::remove(directory, ignored);
-      }
-
-      const fs::path& file() const { return path; }
-
-    private:
-      fs::path directory;
-      fs::path path;
-    };
-
     void setScriptPosition(Entity& entity, const Record& record) {
       auto& script = entity.getLuaStateWrapper();
       script.setGlobalNumber(Keys::X, record.x);
@@ -262,9 +234,8 @@ namespace Project::Scenes {
   void save(GameState& state, const std::string& slot) {
     const auto path = slotPath(slot);
     const auto records = capture(state, sceneLayers(state));
-    fs::create_directories(path.parent_path());
-    TemporarySave temporary(path.parent_path());
-    std::ofstream output(temporary.file(), std::ios::binary);
+    Utilities::AtomicFile temporary(path);
+    std::ofstream output(temporary.temporaryPath(), std::ios::binary);
     output.imbue(std::locale::classic());
     output << std::setprecision(std::numeric_limits<float>::max_digits10)
            << "DOEVILLE_SCENE " << version << '\n' << "state " << std::quoted(state.getStateName()) << '\n';
@@ -283,18 +254,17 @@ namespace Project::Scenes {
     }
     output << "end_scene\n";
     output.close();
-    if (!output || fs::file_size(temporary.file()) > maxFileSize)
+    if (!output || fs::file_size(temporary.temporaryPath()) > maxFileSize)
       throw std::runtime_error("Could not write scene save within the size limit");
-    fs::rename(temporary.file(), path);
+    temporary.commit();
   }
 
-  bool load(GameState& state, const std::string& slot) {
-    const auto path = slotPath(slot);
+  static bool loadFile(GameState& state, const fs::path& path) {
     if (!fs::exists(path)) return false;
     if (!fs::is_regular_file(path) || fs::file_size(path) > maxFileSize)
-      throw std::runtime_error("Invalid scene save file");
+      throw std::runtime_error("Invalid scene file: " + path.string());
     std::ifstream input(path, std::ios::binary);
-    if (!input) throw std::runtime_error("Could not open scene save");
+    if (!input) throw std::runtime_error("Could not open scene file: " + path.string());
     input.imbue(std::locale::classic());
     auto records = read(input, state.getStateName());
     const auto layers = sceneLayers(state);
@@ -346,5 +316,14 @@ namespace Project::Scenes {
       }
     }
     return true;
+  }
+
+  bool load(GameState& state, const std::string& slot) {
+    return loadFile(state, slotPath(slot));
+  }
+
+  bool loadAuthored(GameState& state, const std::string& name) {
+    if (!validName(name, 64, false)) throw std::runtime_error("Invalid authored scene name");
+    return loadFile(state, fs::path("scenes") / (name + ".scene"));
   }
 }

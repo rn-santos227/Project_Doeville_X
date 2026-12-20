@@ -35,7 +35,8 @@ namespace Project::Services {
     ConfigReader& configReader,
     ResourcesHandler& resourcesHandler,
     ComponentsFactory& componentsFactory,
-    GameStateManager& gameStateManager)
+    GameStateManager& gameStateManager,
+    Project::Handlers::KeyHandler& keyHandler)
     : renderer(renderer), 
       platform(platform),
       logsManager(logsManager),
@@ -49,7 +50,7 @@ namespace Project::Services {
       entitiesFactory(logsManager, configReader, componentsFactory, gameStateManager),
       layersFactory(logsManager),
       gameStateFactory(logsManager, platform, resourcesHandler,
-      gameStateManager, entitiesFactory, layersFactory) {
+      gameStateManager, entitiesFactory, layersFactory, keyHandler, assetsManager) {
         componentsFactory.setAssetsManager(&assetsManager);
         Project::Bindings::LuaBindings::setAssetsManager(&assetsManager);
         Project::Bindings::LuaBindings::setAssetsFactory(&assetsFactory);
@@ -97,6 +98,7 @@ namespace Project::Services {
       for (const auto& scriptPath : scripts) {
         loadScriptByCategory(scriptPath, category);
       }
+      if (category == ScriptCategory::ASSET) assetsFactory.loadImportedAssets();
     }
   }
 

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Doeville Scene Editor</title>
+  <link rel="stylesheet" href="/editor.css">
+  <script src="/editor.js" defer></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="identity">
+      <div class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div><h1>Scene Editor</h1><p id="project-name">Doeville</p></div>
+    </div>
+    <div class="document">
+      <span id="scene-file"></span>
+      <span id="save-state" role="status">Loading scene…</span>
+      <button id="save" type="button" class="primary" disabled>Save scene</button>
+    </div>
+  </header>
+  <main class="workspace">
+    <aside class="panel hierarchy">
+      <div class="panel-header"><h2>Hierarchy</h2><output id="entity-count"></output></div>
+      <div id="entity-list" aria-label="Scene entities"></div>
+      <div class="placement">
+        <label for="template">Entity template</label>
+        <select id="template" disabled></select>
+        <button id="place" type="button" disabled>Place entity</button>
+      </div>
+    </aside>
+    <section class="stage" aria-label="Scene viewport">
+      <div class="stage-header">
+        <h2>Viewport</h2>
+        <label class="snap"><input type="checkbox" id="snap" checked> Snap to 16 px</label>
+      </div>
+      <div class="stage-body">
+        <div class="board">
+          <div class="board-header"><span>Origin (0, 0)</span><span id="dimensions"></span></div>
+          <div id="viewport" tabindex="0" aria-label="Position entities in the scene"></div>
+          <p id="placement-help">Drag an entity or use the arrow keys to move it.</p>
+        </div>
+      </div>
+    </section>
+    <aside class="panel inspector">
+      <div class="panel-header"><h2>Inspector</h2></div>
+      <div id="selection"><p class="muted">Select an entity to inspect it.</p></div>
+    </aside>
+  </main>
+</body>
+</html>

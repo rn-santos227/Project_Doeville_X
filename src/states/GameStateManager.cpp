@@ -140,6 +140,12 @@ namespace Project::States {
     if (globalEntitiesManager) {
       globalEntitiesManager->render();
     }
+    if (!stateStack.empty() && stateStack.top()->isActive()) stateStack.top()->renderUi();
+  }
+
+  bool GameStateManager::handleUiInput(const SDL_Event& event) {
+    std::lock_guard<std::mutex> lock(gameStateMutex);
+    return !stateStack.empty() && stateStack.top()->isActive() && stateStack.top()->handleUiInput(event);
   }
 
   void GameStateManager::reset() {

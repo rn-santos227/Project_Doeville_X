@@ -1,4 +1,4 @@
-"""Build and package Lua projects using an existing Doeville launcher."""
+"""Import assets, build, and package Doeville Lua projects."""
 
 import argparse
 from dataclasses import dataclass
@@ -12,6 +12,11 @@ import subprocess
 import tempfile
 import uuid
 from zipfile import ZIP_DEFLATED, ZipFile
+
+if __package__:
+  from . import asset_pipeline
+else:
+  import asset_pipeline
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -84,6 +89,8 @@ def stage(project, engine, destination):
   (destination / "project.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
   shutil.copy2(project.config, destination / "config.ini")
   copy_content(project.root / "scripts", destination / "scripts")
+  if (project.root / "scenes").is_dir():
+    copy_content(project.root / "scenes", destination / "scenes")
 
   resources = destination / "resources"
   (resources / "style").mkdir(parents=True)
@@ -92,6 +99,7 @@ def stage(project, engine, destination):
   project_resources = project.root / "resources"
   if project_resources.exists():
     copy_content(project_resources, resources, exclude=("logs",))
+  asset_pipeline.stage_imports(project.root, resources)
 
   if WINDOWS:
     subprocess.run([
@@ -102,7 +110,7 @@ def stage(project, engine, destination):
 
 def prepare_output(project, output):
   parent = output.parent.resolve()
-  for folder in ("scripts", "resources"):
+  for folder in ("scripts", "resources", "scenes"):
     source = (project.root / folder).resolve()
     if parent == source or source in parent.parents:
       raise ValueError(f"Output must be outside the project content directory: {source}")
@@ -143,6 +151,22 @@ def package(project, engine, output):
 def main():
   parser = argparse.ArgumentParser(description=__doc__)
   commands = parser.add_subparsers(dest="command", required=True)
+  edit_command = commands.add_parser("edit", help="open a local editor for an authored scene")
+  edit_command.add_argument("project", type=Path, help="project directory or manifest path")
+  edit_command.add_argument("scene", nargs="?", help="scene name, if the project has more than one scene")
+  edit_command.add_argument("--port", type=int, default=8765, help="local editor port (0 selects a free port)")
+  import_command = commands.add_parser("import", help="register a project texture or WAV asset")
+  import_command.add_argument("project", type=Path, help="project directory or manifest path")
+  import_command.add_argument("source", type=Path, help="source path relative to the project")
+  import_command.add_argument("--id", required=True, help="stable asset ID used by the game")
+  import_command.add_argument("--type", choices=asset_pipeline.EXTENSIONS, default="texture", help="asset category")
+  import_command.add_argument("--tile-size", type=int, nargs=2, metavar=("WIDTH", "HEIGHT"),
+                              help="tileset grid cell size in pixels")
+  reimport_command = commands.add_parser("reimport", help="refresh an asset while keeping its ID")
+  reimport_command.add_argument("project", type=Path, help="project directory or manifest path")
+  reimport_command.add_argument("id", help="existing asset ID")
+  reimport_command.add_argument("--source", type=Path, help="replacement source path relative to the project")
+
   for command, help_text in (("build", "stage a runnable project"), ("package", "create a project ZIP")):
     options = commands.add_parser(command, help=help_text)
     options.add_argument("project", type=Path, help="project directory or manifest path")
@@ -153,6 +177,21 @@ def main():
   args = parser.parse_args()
   try:
     project = load_project(args.project)
+    if args.command == "edit":
+      if __package__:
+        from . import scene_editor
+      else:
+        import scene_editor
+      scene_editor.serve(project, args.scene, args.port)
+      return
+    if args.command == "import":
+      asset_pipeline.import_asset(project.root, args.id, args.source, args.type, args.tile_size)
+      print(args.id)
+      return
+    if args.command == "reimport":
+      asset_pipeline.reimport_asset(project.root, args.id, args.source)
+      print(args.id)
+      return
     engine = args.engine.resolve()
     if not engine.is_file():
       raise ValueError(f"Engine executable is missing: {engine}. Build the engine or pass --engine.")

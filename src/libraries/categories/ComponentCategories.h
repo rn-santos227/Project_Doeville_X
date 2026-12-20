@@ -3,7 +3,7 @@
 
 namespace Project::Libraries::Categories {
   namespace Components {
-    constexpr size_t COMPONENT_NAME_ALIAS_COUNT = 42;
+    constexpr size_t COMPONENT_NAME_ALIAS_COUNT = 44;
     
     constexpr const char* SUFFIX = "component";
     constexpr const char* RENDER = "render";
@@ -23,6 +23,7 @@ namespace Project::Libraries::Categories {
     constexpr const char* MOTION = "motion";
     constexpr const char* NETWORK = "network";
     constexpr const char* NUMERIC = "numeric";
+    constexpr const char* PARTICLE_EMITTER = "particleemitter";
     constexpr const char* PHYSICS = "physics";
     constexpr const char* PORTAL = "portal";
     constexpr const char* SOUND_EFFECT = "soundeffect";
@@ -46,6 +47,7 @@ namespace Project::Libraries::Categories {
     constexpr const char* MOTION_COMPONENT = "MotionComponent";
     constexpr const char* NETWORK_COMPONENT = "NetworkComponent";
     constexpr const char* NUMERIC_COMPONENT = "NumericComponent";
+    constexpr const char* PARTICLE_EMITTER_COMPONENT = "ParticleEmitterComponent";
     constexpr const char* PHYSICS_COMPONENT = "PhysicsComponent";
     constexpr const char* PORTAL_COMPONENT = "PortalComponent";
     constexpr const char* SOUND_EFFECT_COMPONENT = "SoundEffectComponent";

@@ -30,6 +30,7 @@
 
 namespace Project::Factories { class EntitiesFactory; }
 namespace Project::Platform { class Platform; }
+namespace Project::Ui { class Overlay; }
 
 namespace Project::States {
   class GameStateManager;
@@ -50,6 +51,9 @@ namespace Project::States {
     virtual void renderDebug();
     virtual void reset();
     virtual void handleInput();
+    bool handleUiInput(const SDL_Event& event);
+    void renderUi();
+    Ui::Overlay& getUi();
     
     virtual std::string getStateName() const { return data.stateName; }
     virtual void setStateName(const std::string stateName) { data.stateName = stateName; }
@@ -161,7 +165,8 @@ namespace Project::States {
 
     size_t getEntityCount() const;
 
-    void setMapTiles(std::vector<Project::Handlers::BuiltTile>&& tiles, int x = 0, int y = 0, int width = 0, int height = 0);
+    void setMapTiles(Handlers::BuiltMap&& map, SDL_Point origin, const Assets::MapAsset& asset,
+                     const std::string& sceneLayer = {});
     const std::vector<Project::Handlers::BuiltTile>& getMapTiles() const { return mapTiles; }
 
   protected:
@@ -199,6 +204,8 @@ namespace Project::States {
     std::unordered_map<std::string, std::unique_ptr<Project::Entities::EntitySeeder>> entitySeeders;
     std::unordered_map<std::string, std::string> entityScriptOverrides;
     std::vector<Project::Handlers::BuiltTile> mapTiles;
+    std::size_t loadedMapCount = 0;
+    std::unique_ptr<Ui::Overlay> uiOverlay;
 
     void ensureMapSize();
     void updateDayNightCycle(float deltaTime);

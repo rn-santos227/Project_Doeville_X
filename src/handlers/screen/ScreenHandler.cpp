@@ -95,7 +95,7 @@ namespace Project::Handlers {
     
     styleService = std::make_unique<StyleService>(logsManager, resourcesHandler);
     scriptingService = std::make_unique<ScriptingService>(
-      renderer, platform, logsManager, configReader, resourcesHandler, componentsFactory, gameStateManager
+      renderer, platform, logsManager, configReader, resourcesHandler, componentsFactory, gameStateManager, keyHandler
     );
 
     if (logsManager.checkAndLogError(!scriptingService, "Failed to validate main.lua script.")) {

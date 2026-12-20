@@ -114,6 +114,24 @@ namespace Project::Bindings::LuaBindings {
       return 2;
     }
 
+    int worldToScreen(lua_State* lua) {
+      const auto x = luaL_checknumber(lua, 1), y = luaL_checknumber(lua, 2);
+      const auto* camera = Components::GraphicsComponent::getCameraHandler();
+      const float zoom = camera ? camera->getZoom() : 1.0f;
+      lua_pushnumber(lua, (x - (camera ? std::floor(camera->getX()) : 0.0f)) * zoom);
+      lua_pushnumber(lua, (y - (camera ? std::floor(camera->getY()) : 0.0f)) * zoom);
+      return 2;
+    }
+
+    int setGraphicsVisible(lua_State* lua) {
+      const char* id = luaL_checkstring(lua, 1);
+      luaL_checktype(lua, 2, LUA_TBOOLEAN);
+      if (const auto entity = gameState(lua).findEntity(id)) {
+        if (auto* graphics = entity->getGraphicsComponent()) graphics->setActive(lua_toboolean(lua, 2));
+      }
+      return 0;
+    }
+
     int setMotionAndVision(lua_State* lua) {
       const char* id = luaL_checkstring(lua, 1);
       const auto speed = luaL_checknumber(lua, 2), radius = luaL_checknumber(lua, 3);
@@ -269,7 +287,8 @@ namespace Project::Bindings::LuaBindings {
       {"spawn", spawn}, {"save", save}, {"load", load<false>}, {"loadAuthored", load<true>},
       {"staticCollisionRects", staticCollisionRects}, {"viewport", viewport}, {"drawRects", drawRects},
       {"drawLightFan", drawLightFan}, {"setMotionAndVision", setMotionAndVision},
-      {"setCollisionMask", setCollisionMask}, {"setVisionDirection", setVisionDirection}, {nullptr, nullptr}
+      {"setCollisionMask", setCollisionMask}, {"setVisionDirection", setVisionDirection},
+      {"worldToScreen", worldToScreen}, {"setGraphicsVisible", setGraphicsVisible}, {nullptr, nullptr}
     };
     lua_newtable(lua);
     lua_pushlightuserdata(lua, &state);

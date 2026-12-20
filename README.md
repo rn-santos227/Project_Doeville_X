@@ -29,6 +29,9 @@ python -B tools/game_project.py package projects/starter
 See [Standalone Lua projects](docs/PROJECTS.md) for the manifest, output paths,
 and packaging the bundled sample.
 
+See [AI-assisted development](docs/AI_DEVELOPMENT.md) for running a model against
+a Lua project with a shared spending cap and per-stage usage reporting.
+
 See [Lua entity behaviors](docs/AI_BEHAVIORS.md) for assigning reusable AI scripts.
 See [Writing music in Lua](docs/MUSIC.md) for the text score format and playback commands.
 

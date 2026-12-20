@@ -53,6 +53,8 @@ namespace Project::Libraries::Keys {
   constexpr const char* FLEXIBILITY = "flexibility";
   constexpr const char* GLOBAL = "global";
   constexpr const char* GRAVITY = "gravity";
+  constexpr const char* COLLISION_LAYER = "collision_layer";
+  constexpr const char* COLLISION_MASK = "collision_mask";
   constexpr const char* GRAVITY_SCALE = "gravity_scale";
   constexpr const char* GROUP = "group";
   constexpr const char* H = "h";

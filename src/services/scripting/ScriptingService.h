@@ -34,7 +34,8 @@ namespace Project::Services {
       Project::Utilities::ConfigReader& configReader,
       Project::Handlers::ResourcesHandler& resourcesHandler,
       Project::Factories::ComponentsFactory& componentsFactory,
-      Project::States::GameStateManager& gameStateManager
+      Project::States::GameStateManager& gameStateManager,
+      Project::Handlers::KeyHandler& keyHandler
     );
     
     ~ScriptingService() = default;

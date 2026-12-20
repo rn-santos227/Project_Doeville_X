@@ -2,6 +2,7 @@ import contextlib
 import io
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -9,7 +10,7 @@ from unittest.mock import patch
 import package
 import package_check
 from dependency.builder import Builder
-from tools import build_support
+from tools import asset_pipeline, build_support
 
 
 class BuildSupportTests(unittest.TestCase):
@@ -63,6 +64,62 @@ class BuildSupportTests(unittest.TestCase):
     for path in ("src", ".git", "build/../../outside", "bin/../.git", "."):
       with self.subTest(path=path), self.assertRaises(ValueError):
         build_support.generated_path(path)
+
+
+class AssetPipelineTests(unittest.TestCase):
+  def setUp(self):
+    directory = tempfile.TemporaryDirectory()
+    self.addCleanup(directory.cleanup)
+    self.project = Path(directory.name).resolve()
+    self.resources = self.project / "runtime" / "resources"
+    self.resources.mkdir(parents=True)
+    self.source = self.project / "grass.png"
+    self.replacement = self.project / "replacement.png"
+    shutil.copy2(build_support.ROOT / "resources/assets/sprites/sprite_001.png", self.source)
+    shutil.copy2(build_support.ROOT / "resources/system/cursor_default.png", self.replacement)
+
+  def test_reimport_updates_staged_texture_under_the_same_id(self):
+    asset_pipeline.import_asset(self.project, "level.grass", self.source, "texture")
+    asset_pipeline.stage_imports(self.project, self.resources)
+    imports = self.resources / "imported"
+    self.assertEqual((imports / "registry.txt").read_text(), "DOEVILLE_ASSETS 2\ntexture level.grass\n")
+    self.assertEqual((imports / "texture-level.grass.png").read_bytes(), self.source.read_bytes())
+
+    shutil.copy2(self.replacement, self.source)
+    next_resources = self.project / "next"
+    next_resources.mkdir()
+    with self.assertRaisesRegex(ValueError, "Source changed"):
+      asset_pipeline.stage_imports(self.project, next_resources)
+
+    asset_pipeline.reimport_asset(self.project, "level.grass")
+    output = self.project / "reimported"
+    output.mkdir()
+    asset_pipeline.stage_imports(self.project, output)
+    self.assertEqual((output / "imported/texture-level.grass.png").read_bytes(), self.replacement.read_bytes())
+    self.assertEqual(list(asset_pipeline.load_registry(self.project)), ["level.grass"])
+
+  def test_bad_imports_leave_registry_unchanged(self):
+    asset_pipeline.import_asset(self.project, "level.grass", self.source, "texture")
+    registry = self.project / asset_pipeline.REGISTRY
+    previous = registry.read_bytes()
+    with self.assertRaisesRegex(ValueError, "already exists"):
+      asset_pipeline.import_asset(self.project, "level.grass", self.replacement, "texture")
+    self.replacement.write_bytes(self.replacement.read_bytes()[:-10])
+    with self.assertRaisesRegex(ValueError, "Incomplete PNG"):
+      asset_pipeline.reimport_asset(self.project, "level.grass", self.replacement)
+    self.assertEqual(registry.read_bytes(), previous)
+
+  def test_tileset_grid_is_validated_and_preserved_on_reimport(self):
+    with self.assertRaisesRegex(ValueError, "not divisible"):
+      asset_pipeline.import_asset(self.project, "level.tiles", self.source, "tileset", [17, 16])
+    asset_pipeline.import_asset(self.project, "level.tiles", self.source, "tileset", [16, 16])
+    replacement = self.project / "tiles.png"
+    shutil.copy2(build_support.ROOT / "projects/starter/artwork/platforms.png", replacement)
+    asset_pipeline.reimport_asset(self.project, "level.tiles", replacement)
+    asset_pipeline.stage_imports(self.project, self.resources)
+    imports = self.resources / "imported"
+    self.assertEqual((imports / "registry.txt").read_text(), "DOEVILLE_ASSETS 3\ntileset level.tiles 16 16\n")
+    self.assertEqual((imports / "tileset-level.tiles.png").read_bytes(), replacement.read_bytes())
 
 
 class PackageTests(unittest.TestCase):

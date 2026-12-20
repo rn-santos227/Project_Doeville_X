@@ -5,18 +5,26 @@
 #include <fstream>
 #include <chrono>
 #include <future>
+#include <limits>
+#include <map>
 #include <random>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 
 #include "components/motion_component/MotionComponent.h"
 #include "components/vision_component/VisionComponent.h"
 #include "bindings/LuaBindings.h"
+#include "bindings/LuaAnimationBindings.h"
+#include "bindings/LuaParticleBindings.h"
+#include "bindings/LuaUiBindings.h"
 #include "bindings/LuaMusicBindings.h"
 #include "bindings/LuaSceneBindings.h"
+#include "bindings/LuaPhysicsBindings.h"
 #include "factories/entity/EntitiesFactory.h"
 #include "libraries/constants/Constants.h"
 #include "libraries/keys/Keys.h"
+#include "services/ui/UiOverlay.h"
 
 namespace Project::States {
   using Project::Utilities::LogsManager;
@@ -225,6 +233,19 @@ namespace Project::States {
     }
   }
 
+  Ui::Overlay& GameState::getUi() {
+    if (!uiOverlay) uiOverlay = std::make_unique<Ui::Overlay>(renderer);
+    return *uiOverlay;
+  }
+
+  bool GameState::handleUiInput(const SDL_Event& event) {
+    return uiOverlay && uiOverlay->handleInput(event);
+  }
+
+  void GameState::renderUi() {
+    if (uiOverlay) uiOverlay->render();
+  }
+
   void GameState::reset() {
     clearScriptFunctionCache();
     playerEntity.reset();
@@ -244,6 +265,8 @@ namespace Project::States {
 
     clearBackground();
     mapTiles.clear();
+    loadedMapCount = 0;
+    uiOverlay.reset();
 
     luaStateWrapper.reset();
     if (!luaScriptPath.empty()) {
@@ -432,10 +455,9 @@ namespace Project::States {
       if (setPosition) {
         if (data.dimensionMode == DimensionMode::BOUNDED || data.dimensionMode == DimensionMode::MAPPED) {
           ensureMapSize();
-          float maxX = static_cast<float>(data.mapRect.w);
-          float maxY = static_cast<float>(data.mapRect.h);
-          x = std::clamp(x, 0.0f, maxX);
-          y = std::clamp(y, 0.0f, maxY);
+          const auto& bounds = data.mapRect;
+          x = std::clamp(x, static_cast<float>(bounds.x), static_cast<float>(bounds.x + bounds.w));
+          y = std::clamp(y, static_cast<float>(bounds.y), static_cast<float>(bounds.y + bounds.h));
         }
         ent->setPosition(x, y);
       }
@@ -462,6 +484,10 @@ namespace Project::States {
   void GameState::registerLuaFunctions(Project::Platform::Platform* platformPtr) {
     if (platformPtr) platform = platformPtr;
     LuaBindings::registerScene(luaStateWrapper.get(), *this);
+    LuaBindings::registerPhysics(luaStateWrapper.get(), *this);
+    LuaBindings::registerAnimation(luaStateWrapper.get(), *this);
+    LuaBindings::registerParticles(luaStateWrapper.get(), *this);
+    LuaBindings::registerUi(luaStateWrapper.get(), *this);
     if (auto* music = platform ? platform->getMusicOutput() : nullptr) {
       LuaBindings::registerMusic(luaStateWrapper.get(), *music);
     }
@@ -606,53 +632,85 @@ namespace Project::States {
     entityScriptOverrides.clear();
   }
 
-  void GameState::setMapTiles(std::vector<Project::Handlers::BuiltTile>&& tiles, int x, int y, int width, int height) {
-    if (data.dimensionMode == DimensionMode::MAPPED && !mapTiles.empty()) {
-      getLogsManager().logError("MAPPED dimension allows only one map.");
-      return;
+  void GameState::setMapTiles(Handlers::BuiltMap&& map, SDL_Point origin, const Assets::MapAsset& asset,
+                              const std::string& sceneLayer) {
+    const bool mapped = data.dimensionMode == DimensionMode::MAPPED;
+    const bool bounded = data.dimensionMode == DimensionMode::BOUNDED;
+    if (mapped && loadedMapCount != 0) throw std::runtime_error("MAPPED dimension allows only one map");
+    if (origin.x > std::numeric_limits<int>::max() - map.size.x ||
+        origin.y > std::numeric_limits<int>::max() - map.size.y) {
+      throw std::runtime_error("Tilemap position exceeds the supported coordinate range");
     }
 
-    if (data.dimensionMode == DimensionMode::MAPPED) {
-      if (width > 0 && height > 0) {
-        setMapSize(width, height);
-      }
-    }
-
-    bool bounded = (data.dimensionMode == DimensionMode::BOUNDED && data.mapRect.w > 0 && data.mapRect.h > 0);
-    const SDL_Rect& bounds = data.mapRect;
-
-    std::vector<Project::Handlers::BuiltTile> cropped;
-    cropped.reserve(tiles.size());
-
+    const bool setBounds = mapped || (bounded && (data.mapRect.w <= 0 || data.mapRect.h <= 0));
+    const auto bounds = setBounds ? SDL_Rect{origin.x, origin.y, map.size.x, map.size.y} : data.mapRect;
+    constexpr int chunkCells = 16;
+    std::map<std::pair<int, int>, std::vector<SDL_Rect>> collisionChunks;
+    auto& tiles = map.tiles;
+    auto out = tiles.begin();
     for (auto& tile : tiles) {
-      tile.dest.x += x;
-      tile.dest.y += y;
+      const int chunkX = tile.dest.x / map.cell.x / chunkCells;
+      const int chunkY = tile.dest.y / map.cell.y / chunkCells;
+      tile.dest.x += origin.x;
+      tile.dest.y += origin.y;
       if (bounded) {
-        int clipX = std::max(tile.dest.x, bounds.x);
-        int clipY = std::max(tile.dest.y, bounds.y);
-        int clipRight = std::min(tile.dest.x + tile.dest.w, bounds.x + bounds.w);
-        int clipBottom = std::min(tile.dest.y + tile.dest.h, bounds.y + bounds.h);
-
-        if (clipX >= clipRight || clipY >= clipBottom) {
-          continue;
-        }
-
-        int offsetX = clipX - tile.dest.x;
-        int offsetY = clipY - tile.dest.y;
-
-        tile.dest.x = clipX;
-        tile.dest.y = clipY;
-        tile.dest.w = clipRight - clipX;
-        tile.dest.h = clipBottom - clipY;
-
-        tile.src.x += offsetX;
-        tile.src.y += offsetY;
-        tile.src.w = tile.dest.w;
-        tile.src.h = tile.dest.h;
+        SDL_Rect clipped{};
+        if (!SDL_IntersectRect(&tile.dest, &bounds, &clipped)) continue;
+        const auto scaled = [](int offset, int src, int dest) {
+          return static_cast<int>(static_cast<std::int64_t>(offset) * src / dest);
+        };
+        const int offsetX = clipped.x - tile.dest.x;
+        const int offsetY = clipped.y - tile.dest.y;
+        const int srcLeft = scaled(offsetX, tile.src.w, tile.dest.w);
+        const int srcTop = scaled(offsetY, tile.src.h, tile.dest.h);
+        tile.src.w = scaled(offsetX + clipped.w, tile.src.w, tile.dest.w) - srcLeft;
+        tile.src.h = scaled(offsetY + clipped.h, tile.src.h, tile.dest.h) - srcTop;
+        tile.src.x += srcLeft;
+        tile.src.y += srcTop;
+        tile.dest = clipped;
       }
-      cropped.push_back(tile);
+      if (!tile.passable) {
+        auto& rects = collisionChunks[{chunkY, chunkX}];
+        const auto& rect = tile.dest;
+        if (!rects.empty() && rects.back().x + rects.back().w == rect.x && rects.back().y == rect.y &&
+            rects.back().h == rect.h) {
+          rects.back().w += rect.w;
+        } else {
+          rects.push_back(rect);
+        }
+      }
+      *out++ = tile;
     }
-    mapTiles.insert(mapTiles.end(), cropped.begin(), cropped.end());
+
+    auto* colliderManager = entitiesManager.get();
+    if (!sceneLayer.empty()) {
+      colliderManager = layersManager ? layersManager->getLayer(sceneLayer).get() : nullptr;
+      if (!colliderManager) throw std::runtime_error("Tilemap scene layer not found: " + sceneLayer);
+    } else if (layersManager) {
+      colliderManager = nullptr;
+      for (const auto& layer : layersManager->getLayers()) {
+        if (layer.followsCamera() && layer.getEntitiesManager()) {
+          colliderManager = layer.getEntitiesManager().get();
+          break;
+        }
+      }
+    }
+    if (!collisionChunks.empty() && (!entitiesFactory || !colliderManager)) {
+      throw std::runtime_error("Solid tiles require an entity manager in the gameplay layer");
+    }
+
+    std::vector<std::shared_ptr<Entity>> colliders;
+    colliders.reserve(collisionChunks.size());
+    for (const auto& [chunk, rects] : collisionChunks) {
+      colliders.emplace_back(entitiesFactory->createMapCollider(rects, asset.getCollisionLayer(), asset.getCollisionMask()));
+    }
+    mapTiles.reserve(mapTiles.size() + static_cast<std::size_t>(out - tiles.begin()));
+    if (setBounds) data.mapRect = bounds;
+    for (std::size_t i = 0; i < colliders.size(); ++i) {
+      colliderManager->addEntity(std::move(colliders[i]), "tilemap." + std::to_string(loadedMapCount) + "." + std::to_string(i));
+    }
+    mapTiles.insert(mapTiles.end(), tiles.begin(), out);
+    ++loadedMapCount;
   }
 
   void GameState::ensureMapSize() {

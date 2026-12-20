@@ -2,6 +2,7 @@
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -16,8 +17,14 @@
 #include "core/GameEngine.h"
 #include "assets/tile_asset/TileAsset.h"
 #include "assets/texture_asset/TextureAsset.h"
+#include "bindings/LuaAnimationBindings.h"
+#include "bindings/LuaParticleBindings.h"
+#include "bindings/LuaUiBindings.h"
 #include "bindings/LuaMusicBindings.h"
 #include "components/sound_effect_component/SoundEffectComponent.h"
+#include "components/particle_emitter_component/ParticleEmitterComponent.h"
+#include "factories/asset/AssetsFactory.h"
+#include "factories/entity/EntitiesFactory.h"
 #include "handlers/animation/Animation.h"
 #include "handlers/font/FontHandler.h"
 #include "handlers/resources/ResourcesHandler.h"
@@ -25,8 +32,10 @@
 #include "platform/sdl/MusicOutput.h"
 #include "services/network/NetworkService.h"
 #include "services/music/MusicComposer.h"
+#include "services/ui/UiOverlay.h"
 #include "utilities/exception/CrashReporter.h"
 #include "utilities/exception/EngineException.h"
+#include "utilities/physics/Raycast.h"
 #include "utilities/thread/LockFreeQueue.h"
 #include "utilities/thread/ThreadPool.h"
 #include "utilities/texture/TextureUtils.h"
@@ -477,7 +486,7 @@ void smoke() {
   }
 }
 
-void starterSmoke(bool saveProgress) {
+void starterSmoke(const std::string& mode) {
   Project::Core::GameEngine engine;
   engine.init();
 
@@ -487,16 +496,23 @@ void starterSmoke(bool saveProgress) {
     event.key.keysym.scancode = key;
     require(SDL_PushEvent(&event) == 1, "Could not queue a starter key");
   };
-  if (saveProgress) {
+  if (mode == "--starter-save") {
     press(SDL_SCANCODE_SPACE);
     press(SDL_SCANCODE_S);
+  } else if (mode == "--starter-physics") {
+    press(SDL_SCANCODE_R);
+  } else if (mode == "--starter-animation") {
+    press(SDL_SCANCODE_SPACE);
   } else {
     press(SDL_SCANCODE_ESCAPE);
   }
 
   std::promise<void> finished;
-  auto exited = std::async(std::launch::async, [done = finished.get_future(), saveProgress, press] {
-    if (saveProgress && done.wait_for(std::chrono::milliseconds(250)) == std::future_status::timeout)
+  auto exited = std::async(std::launch::async, [done = finished.get_future(), mode, press] {
+    auto delay = std::chrono::milliseconds(250);
+    if (mode == "--starter-physics") delay = std::chrono::milliseconds(1800);
+    if (mode == "--starter-animation") delay = std::chrono::milliseconds(850);
+    if (mode != "--starter-smoke" && done.wait_for(delay) == std::future_status::timeout)
       press(SDL_SCANCODE_ESCAPE);
     if (done.wait_for(std::chrono::seconds(2)) == std::future_status::ready) return true;
     SDL_Event quit{};
@@ -508,6 +524,389 @@ void starterSmoke(bool saveProgress) {
   finished.set_value();
   require(exited.get(), "The starter did not exit in response to Escape");
   engine.clean();
+}
+
+void verifyStarterSprite(Project::States::GameState& state, Project::Factories::EntitiesFactory& entities,
+                         SDL_Renderer* renderer) {
+  auto robot = entities.createEntityFromLua("scripts/entities/robot.entity.lua");
+  require(robot != nullptr, "Could not load the starter sprite entity");
+  robot->initialize();
+  auto* graphics = robot->getGraphicsComponent();
+  require(graphics && graphics->getWidth() == 60 && graphics->getHeight() == 60, "Sprite display size is incorrect");
+  state.getEntitiesManager()->addEntity(std::move(robot), "robot");
+  auto* lua = state.getLuaState();
+  Project::Bindings::LuaBindings::registerAnimation(lua, state);
+  Project::Bindings::LuaBindings::registerParticles(lua, state);
+  const auto run = [&](const char* code) {
+    if (luaL_dostring(lua, code) != LUA_OK) throw std::runtime_error(lua_tostring(lua, -1));
+  };
+  const auto eyeColorIs = [&](const std::array<Uint8, 4>& expected) {
+    SDL_SetRenderDrawColor(renderer, 24, 32, 44, 255);
+    SDL_RenderClear(renderer);
+    graphics->render();
+    SDL_Rect pixel{179, 196, 1, 1};
+    std::array<Uint8, 4> actual{};
+    require(SDL_RenderReadPixels(renderer, &pixel, SDL_PIXELFORMAT_RGBA32, actual.data(), 4) == 0, SDL_GetError());
+    return actual == expected;
+  };
+
+  run(R"lua(
+    assert(particles.count("robot", "AntennaGlow") == 0)
+    assert(particles.burst("robot", "CheerSparks", 3) == 3)
+    assert(particles.count("robot", "CheerSparks") == 3)
+    assert(particles.setEmitting("robot", "AntennaGlow", false))
+    assert(not particles.setEmitting("robot", "missing", true))
+    assert(particles.burst("missing", "CheerSparks") == nil)
+    assert(animation.state("robot") == "idle")
+    assert(not animation.trigger("robot", "unknown"))
+    local event = animation.pollEvent("robot")
+    assert(event.name == "idle_ready" and event.state == "idle" and event.clip == "idle" and event.frame == 1)
+    assert(animation.trigger("robot", "increment"))
+    assert(animation.state("robot") == "cheer")
+    assert(animation.pollEvent("robot").name == "raise")
+    assert(animation.pollEvent("robot") == nil)
+  )lua");
+  require(eyeColorIs({111, 242, 190, 255}), "First cheer frame did not use the sprite sheet region");
+  graphics->update(0.091f);
+  require(eyeColorIs({255, 217, 122, 255}), "Second cheer frame did not change the rendered sprite");
+  run(R"lua(
+    local event = animation.pollEvent("robot")
+    assert(event.name == "tick" and event.state == "cheer" and event.clip == "cheer" and event.frame == 2)
+    assert(animation.pollEvent("robot") == nil)
+  )lua");
+  graphics->update(0.8f);
+  run(R"lua(
+    local state, frame = animation.state("robot")
+    assert(state == "idle" and frame == 2)
+    assert(animation.pollEvent("robot").name == "lower")
+    assert(animation.pollEvent("robot").name == "idle_ready")
+    assert(animation.pollEvent("robot") == nil)
+  )lua");
+  require(eyeColorIs({25, 50, 73, 255}), "Remainder after the transition did not advance the idle clip");
+  graphics->update(0.1f);
+  run(R"lua(
+    assert(select(2, animation.state("robot")) == 1)
+    assert(animation.pollEvent("robot").name == "idle_ready")
+    assert(animation.pollEvent("robot") == nil)
+  )lua");
+}
+
+void verifyParticleEmitter(SDL_Renderer* renderer, LogsManager& logs) {
+  LuaStateWrapper lua(logs);
+  require(lua.loadScriptFromString(R"lua(
+    Emitter = {
+      rate = 8, emitting = false, max_particles = 2, burst_count = 5,
+      lifetime_min = 0.5, lifetime_max = 0.5, speed_min = 64, speed_max = 64,
+      direction = 0, spread = 0, start_size = 4, end_size = 4,
+      start_color = "#ff0000", end_alpha = 255
+    }
+  )lua"), "Particle settings fixture could not be loaded");
+  Project::Components::ParticleEmitterComponent emitter(renderer, nullptr, nullptr, logs);
+  emitter.build(lua, "Emitter");
+  emitter.setEntityPosition(16, 24);
+  emitter.update(0.25f);
+  require(emitter.getParticleCount() == 0, "Paused continuous emitter spawned particles");
+  require(emitter.burst() == 2 && emitter.burst(1) == 0, "Burst did not honor the shared particle budget");
+
+  const auto clear = [&] {
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    SDL_RenderClear(renderer);
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+  };
+  const auto redAt = [&](int x) {
+    const SDL_Rect point{x, 24, 1, 1};
+    std::array<Uint8, 4> pixel{};
+    require(SDL_RenderReadPixels(renderer, &point, SDL_PIXELFORMAT_RGBA32, pixel.data(), 4) == 0, SDL_GetError());
+    return pixel == std::array<Uint8, 4>{255, 0, 0, 255};
+  };
+  clear();
+  emitter.render();
+  require(redAt(16) && !redAt(24), "Burst particles did not render at the emitter origin");
+  SDL_BlendMode previous{};
+  require(SDL_GetRenderDrawBlendMode(renderer, &previous) == 0 && previous == SDL_BLENDMODE_ADD,
+          "Particle rendering changed the renderer's blend mode");
+  emitter.update(0.125f);
+  clear();
+  emitter.render();
+  require(!redAt(16) && redAt(24), "Particles did not move using their authored speed and direction");
+  emitter.update(0.375f);
+  require(emitter.getParticleCount() == 0, "Burst particles outlived their configured lifetime");
+
+  emitter.setEmitting(true);
+  emitter.update(0.25f);
+  require(emitter.getParticleCount() == 2, "Continuous emission did not meet its configured rate");
+  emitter.setEntityPosition(48, 24);
+  clear();
+  emitter.render();
+  require(redAt(16) && redAt(24) && !redAt(48), "Continuous births should be spaced in time and remain in world space");
+  emitter.setEmitting(false);
+  emitter.update(0.125f);
+  require(emitter.getParticleCount() == 2, "Stopping emission removed live particles");
+  emitter.update(0.5f);
+  require(emitter.getParticleCount() == 0, "Stopped emitter did not drain after its particles expired");
+  emitter.setEmitting(true);
+  emitter.update(0.0625f);
+  require(emitter.getParticleCount() == 0, "Resuming emission should start a fresh interval");
+  emitter.update(0.0625f);
+  clear();
+  emitter.render();
+  require(emitter.getParticleCount() == 1 && redAt(48), "Resumed emitter did not spawn at its new position");
+}
+
+void verifyStarterUi(Project::States::GameState& state, SDL_Renderer* renderer) {
+  using Project::Ui::Anchor;
+  const Project::Ui::AnchoredLayout layout{Anchor::BottomRight, -20, -18, 348, 218};
+  const auto resized = layout.resolve({0, 0, 800, 450});
+  require(resized.x == 432 && resized.y == 214, "Bottom-right anchor did not preserve its margins after resize");
+
+  auto* lua = state.getLuaState();
+  Project::Bindings::LuaBindings::registerUi(lua, state);
+  const auto run = [&](const char* code) {
+    if (luaL_dostring(lua, code) != LUA_OK) throw std::runtime_error(lua_tostring(lua, -1));
+  };
+  run(R"lua(
+    assert(ui.show{
+      layout={anchor="bottom_right", x=-20, y=-18, width=348, height=218},
+      title="Audio", hint="Arrows / D-pad",
+      widgets={
+        {id="music", type="slider", label="Music", value=80, suffix="%"},
+        {id="effect", type="slider", label="Effects", min=0, max=10, step=3, value=9},
+        {id="back", type="button", label="Back"}
+      }
+    })
+    assert(ui.isOpen() and ui.focused()=="music" and ui.value("music")==80)
+    local shown, err = ui.show{widgets={{id="same"}, {id="same"}}}
+    assert(shown == nil and err:match("unique") and ui.focused()=="music")
+  )lua");
+
+  const auto pixelIs = [&](int x, int y, const std::array<Uint8, 4>& expected) {
+    const SDL_Rect point{x, y, 1, 1};
+    std::array<Uint8, 4> actual{};
+    require(SDL_RenderReadPixels(renderer, &point, SDL_PIXELFORMAT_RGBA32, actual.data(), 4) == 0, SDL_GetError());
+    return actual == expected;
+  };
+  state.renderUi();
+  require(pixelIs(273, 125, {24, 33, 49, 255}), "Anchored panel did not render at the expected window edge");
+  require(pixelIs(288, 172, {130, 210, 255, 255}), "The first UI widget did not render a visible focus outline");
+  const SDL_Rect smaller{0, 0, 540, 320};
+  require(SDL_RenderSetViewport(renderer, &smaller) == 0, SDL_GetError());
+  state.renderUi();
+  require(pixelIs(173, 85, {24, 33, 49, 255}), "Anchored panel did not move when the viewport changed");
+  SDL_RenderSetViewport(renderer, nullptr);
+
+  const auto key = [&](SDL_Scancode scancode) {
+    SDL_Event event{};
+    event.type = SDL_KEYDOWN;
+    event.key.keysym.scancode = scancode;
+    require(state.handleUiInput(event), "The UI did not consume a keyboard navigation event");
+  };
+  const auto pad = [&](SDL_GameControllerButton button) {
+    SDL_Event event{};
+    event.type = SDL_CONTROLLERBUTTONDOWN;
+    event.cbutton.button = button;
+    require(state.handleUiInput(event), "The UI did not consume a gamepad navigation event");
+  };
+  pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+  pad(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+  key(SDL_SCANCODE_LEFT);
+  run(R"lua(
+    assert(ui.focused()=="effect" and ui.value("effect")==9)
+    local a, b = ui.pollEvent(), ui.pollEvent()
+    assert(a.kind=="change" and a.id=="effect" and a.value==10)
+    assert(b.kind=="change" and b.id=="effect" and b.value==9)
+    assert(ui.setValue("effect", 20)==10 and ui.pollEvent()==nil)
+  )lua");
+  key(SDL_SCANCODE_UP);
+  key(SDL_SCANCODE_UP);
+  key(SDL_SCANCODE_RETURN);
+  pad(SDL_CONTROLLER_BUTTON_B);
+  run(R"lua(
+    assert(ui.focused()=="back")
+    local event = ui.pollEvent()
+    assert(event.kind=="activate" and event.id=="back")
+    assert(ui.pollEvent().kind=="cancel")
+    ui.hide()
+    assert(not ui.isOpen() and ui.focused()==nil and ui.pollEvent()==nil)
+  )lua");
+}
+
+void starterGraphicsRendering() {
+  require(SDL_Init(SDL_INIT_VIDEO) == 0, SDL_GetError());
+  require(IMG_Init(IMG_INIT_PNG) & IMG_INIT_PNG, IMG_GetError());
+  require(TTF_Init() == 0, TTF_GetError());
+  {
+    std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)> surface(
+      SDL_CreateRGBSurfaceWithFormat(0, 640, 360, 32, SDL_PIXELFORMAT_RGBA32), SDL_FreeSurface);
+    require(surface != nullptr, "Tilemap render target creation failed");
+    std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer(
+      SDL_CreateSoftwareRenderer(surface.get()), SDL_DestroyRenderer);
+    require(renderer != nullptr, "Tilemap software renderer creation failed");
+    LogsManager logs;
+    ResourcesHandler resources(logs);
+    Project::Assets::AssetsManager assets(logs, resources);
+    Project::Factories::AssetsFactory assetFactory(renderer.get(), logs, resources, assets);
+    assetFactory.loadImportedAssets();
+    require(assetFactory.createAssetFromLua("scripts/assets/platforms.asset.lua"), "Starter tilemap could not be loaded");
+    const auto* map = assets.getMap("starter.tilemap");
+    require(map != nullptr, "Starter tilemap was absent from the asset registry");
+    TileHandler tiles(assets);
+    ConfigReader config(logs);
+    Project::Factories::ComponentsFactory components(logs, config, resources);
+    components.setRenderer(renderer.get());
+    components.setAssetsManager(&assets);
+    Project::States::GameStateManager states(1, logs);
+    Project::Factories::EntitiesFactory entities(logs, config, components, states);
+    Project::States::GameState state(renderer.get(), logs, resources);
+    state.setEntitiesManager(std::make_shared<Project::Entities::EntitiesManager>());
+    state.setEntitiesFactory(&entities);
+    state.setBackgroundColor(24, 32, 44);
+    state.setDimensionMode(Project::States::DimensionMode::BOUNDED);
+    state.setMapSize(270, 294);
+    state.setMapTiles(tiles.buildMap(*map), {242, 178}, *map);
+    state.render();
+
+    const auto pixelIs = [&](int x, int y, const std::array<Uint8, 4>& expected) {
+      SDL_Rect pixel{x, y, 1, 1};
+      std::array<Uint8, 4> actual{};
+      require(SDL_RenderReadPixels(renderer.get(), &pixel, SDL_PIXELFORMAT_RGBA32, actual.data(), 4) == 0, SDL_GetError());
+      return actual == expected;
+    };
+    require(pixelIs(244, 182, {103, 154, 110, 255}), "Decorative grass tile rendered from the wrong atlas region");
+    require(pixelIs(246, 290, {143, 158, 181, 255}), "Stone tile rendered from the wrong atlas column");
+    require(pixelIs(262, 290, {163, 167, 141, 255}), "Stone tile rendered from the wrong atlas row");
+    require(pixelIs(270, 290, {24, 32, 44, 255}) && pixelIs(262, 294, {24, 32, 44, 255}),
+            "Rendering exceeded the bounded map edges");
+    require(pixelIs(244, 220, {24, 32, 44, 255}), "Empty tile cells should show the background");
+    const auto floor = raycast(state, {262, 210}, {262, 310});
+    require(floor && floor->layer == 3 && floor->point.y == 290, "Ray did not hit the rendered solid tile");
+    require(!raycast(state, {271, 282}, {271, 312}) && !raycast(state, {262, 295}, {262, 310}),
+            "Colliders exceeded the bounded map edges");
+    verifyStarterSprite(state, entities, renderer.get());
+    verifyParticleEmitter(renderer.get(), logs);
+    verifyStarterUi(state, renderer.get());
+  }
+  TTF_Quit();
+  IMG_Quit();
+  SDL_Quit();
+}
+
+void starterInputFixture(const std::string& mode) {
+  SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+  Project::Core::GameEngine engine;
+  engine.init();
+  const int device = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER,
+    SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0);
+  require(device >= 0 && SDL_IsGameController(device), "Could not attach a virtual SDL gamepad");
+  {
+    std::unique_ptr<SDL_Joystick, decltype(&SDL_JoystickClose)> pad(SDL_JoystickOpen(device), SDL_JoystickClose);
+    require(pad != nullptr, "Could not open the virtual gamepad");
+    auto sendKey = [](SDL_Scancode key, bool down) {
+      SDL_Event event{};
+      event.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+      event.key.keysym.scancode = key;
+      require(SDL_PushEvent(&event) == 1, "Could not send a test key");
+    };
+    auto sendButton = [&](SDL_GameControllerButton button, bool down) {
+      require(SDL_JoystickSetVirtualButton(pad.get(), button, down ? 1 : 0) == 0, "Could not send a virtual gamepad button");
+    };
+    auto interrupt = [] {
+      SDL_Event event{};
+      event.type = SDL_QUIT;
+      SDL_PushEvent(&event);
+    };
+    std::promise<void> finished;
+    auto driver = std::async(std::launch::async, [&, done = finished.get_future()] {
+      auto tap = [&done](auto send, auto control) {
+        send(control, true);
+        if (done.wait_for(std::chrono::milliseconds(100)) == std::future_status::ready) return;
+        send(control, false);
+        done.wait_for(std::chrono::milliseconds(100));
+      };
+      try {
+        if (mode == "--starter-audio-controls") {
+          tap(sendKey, SDL_SCANCODE_M);
+          tap(sendKey, SDL_SCANCODE_LEFT);
+          tap(sendKey, SDL_SCANCODE_LEFT);
+          tap(sendButton, SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+          tap(sendButton, SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+          tap(sendButton, SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+          tap(sendButton, SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+          tap(sendButton, SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+          tap(sendButton, SDL_CONTROLLER_BUTTON_A);
+          tap(sendKey, SDL_SCANCODE_M);
+          tap(sendKey, SDL_SCANCODE_DOWN);
+          tap(sendKey, SDL_SCANCODE_DOWN);
+          tap(sendKey, SDL_SCANCODE_RETURN);
+        } else if (mode == "--starter-rebind") {
+          tap(sendKey, SDL_SCANCODE_TAB);
+          tap(sendKey, SDL_SCANCODE_K);
+          tap(sendKey, SDL_SCANCODE_J);
+          tap(sendButton, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+          tap(sendButton, SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+          tap(sendButton, SDL_CONTROLLER_BUTTON_B); // Back from Controls.
+        } else if (mode == "--starter-gamepad") {
+          tap(sendButton, SDL_CONTROLLER_BUTTON_A);
+          tap(sendButton, SDL_CONTROLLER_BUTTON_X);
+        } else if (mode == "--starter-old-controls") {
+          tap(sendKey, SDL_SCANCODE_SPACE);
+          tap(sendButton, SDL_CONTROLLER_BUTTON_A);
+          tap(sendButton, SDL_CONTROLLER_BUTTON_X);
+        } else if (mode == "--starter-custom-keyboard") {
+          tap(sendKey, SDL_SCANCODE_J);
+          tap(sendKey, SDL_SCANCODE_S);
+        } else if (mode == "--starter-custom-gamepad") {
+          tap(sendButton, SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+          tap(sendButton, SDL_CONTROLLER_BUTTON_X);
+        }
+        if (mode == "--starter-custom-keyboard") sendKey(SDL_SCANCODE_ESCAPE, true);
+        else sendButton(SDL_CONTROLLER_BUTTON_B, true);
+        if (done.wait_for(std::chrono::seconds(2)) == std::future_status::ready) return true;
+        interrupt();
+        return false;
+      } catch (...) {
+        interrupt();
+        throw;
+      }
+    });
+    engine.run();
+    finished.set_value();
+    require(driver.get(), "The starter did not exit via its keyboard or gamepad action");
+  }
+  require(SDL_JoystickDetachVirtual(device) == 0, "Could not detach the virtual gamepad");
+  engine.clean();
+}
+
+void sampledStarterAudio() {
+  using namespace Project::Music;
+  const auto clip = loadSampleClip("resources/imported/sound-starter.tick.pcm");
+  constexpr auto musicPath = "resources/imported/music-starter.theme.pcm";
+  PcmReader reference(musicPath);
+  StreamedMusic track(musicPath, false);
+  AudioMixer mixer;
+  mixer.setStream(&track);
+  mixer.setVolumes({0.0f, 0.5f});
+  require(mixer.playSample(clip), "Could not play the imported sample");
+  std::array<float, 512> actual{}, expected{};
+  mixer.render(actual.data(), actual.size());
+  require(clip->size() > actual.size(), "Sample fixture ended before the volume test");
+  for (std::size_t i = 0; i < actual.size(); ++i)
+    require(std::abs(actual[i] - (*clip)[i] * 0.5f) < 1e-6f, "Effects volume did not isolate the sample");
+  require(std::any_of(actual.begin(), actual.end(), [](float value) { return std::abs(value) > 0.01f; }),
+          "Imported sound effect was silent");
+
+  reference.read(expected.data(), expected.size()); // The muted stream has already advanced.
+  mixer.setVolumes({0.25f, 0.0f});
+  bool heardMusic = false;
+  for (int block = 0; block < 80; ++block) { // Cross the ring buffer boundary.
+    std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    require(reference.read(expected.data(), expected.size()) == expected.size(), "Track fixture is too short");
+    mixer.render(actual.data(), actual.size());
+    for (std::size_t i = 0; i < actual.size(); ++i) {
+      require(std::abs(actual[i] - expected[i] * 0.25f) < 1e-6f, "Stream or music volume did not match the file");
+      heardMusic = heardMusic || std::abs(actual[i]) > 0.01f;
+    }
+  }
+  require(heardMusic, "Streamed music was silent");
 }
 }
 int main(int argc, char** argv) {
@@ -534,8 +933,21 @@ int main(int argc, char** argv) {
 #endif
     if (mode == "--unknown") { try { throw 42; } catch (...) { CrashReporter::reportException(std::current_exception()); } return 1; }
     if (mode == "--engine-smoke") { try { smoke(); return 0; } catch (...) { CrashReporter::reportException(std::current_exception()); return 1; } }
-    if (mode == "--starter-smoke" || mode == "--starter-save") {
-      try { starterSmoke(mode == "--starter-save"); return 0; }
+    if (mode == "--starter-smoke" || mode == "--starter-save" || mode == "--starter-physics" || mode == "--starter-animation") {
+      try { starterSmoke(mode); return 0; }
+      catch (...) { CrashReporter::reportException(std::current_exception()); return 1; }
+    }
+    if (mode == "--starter-audio-mix") {
+      try { sampledStarterAudio(); return 0; }
+      catch (...) { CrashReporter::reportException(std::current_exception()); return 1; }
+    }
+    if (mode == "--starter-rendering") {
+      try { starterGraphicsRendering(); return 0; }
+      catch (...) { CrashReporter::reportException(std::current_exception()); return 1; }
+    }
+    if (mode == "--starter-audio-controls" || mode == "--starter-gamepad" || mode == "--starter-rebind" || mode == "--starter-old-controls" ||
+        mode == "--starter-custom-keyboard" || mode == "--starter-custom-gamepad") {
+      try { starterInputFixture(mode); return 0; }
       catch (...) { CrashReporter::reportException(std::current_exception()); return 1; }
     }
   }

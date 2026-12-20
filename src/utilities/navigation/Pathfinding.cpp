@@ -117,6 +117,7 @@ namespace Project::Utilities::Navigation {
         const auto* box = owner->getBoundingBoxComponent();
         if (!box || !box->isActive() || !box->isSolid() || box->getSurfaceType() == SurfaceType::GHOST_PASS) continue;
         if (const auto* physics = owner->getPhysicsComponent(); physics && !physics->isActive()) continue;
+        if (moverBox && !moverBox->canCollideWith(*box)) continue;
         if (box->isIgnoring(mover.getEntityName()) || box->isIgnoring(mover.getEntityID()) ||
             (moverBox && (moverBox->isIgnoring(owner->getEntityName()) || moverBox->isIgnoring(owner->getEntityID())))) {
           continue;

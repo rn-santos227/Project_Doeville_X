@@ -11,8 +11,8 @@
 namespace Project::Handlers {
   namespace CodeKeys = Project::Libraries::Constants;
 
-  KeyAction KeyActionResolver::resolve(std::string_view name) {
-    static constexpr std::array<std::pair<std::string_view, KeyAction>, CodeKeys::KEY_ACTION_NAME_ALIAS_COUNT> map{{
+  namespace {
+    constexpr std::array<std::pair<std::string_view, KeyAction>, CodeKeys::KEY_ACTION_NAME_ALIAS_COUNT> names{{
       {CodeKeys::MOVE_UP, KeyAction::MOVE_UP},
       {CodeKeys::MOVE_DOWN, KeyAction::MOVE_DOWN},
       {CodeKeys::MOVE_LEFT, KeyAction::MOVE_LEFT},
@@ -70,14 +70,23 @@ namespace Project::Handlers {
       {CodeKeys::MENU_BACK, KeyAction::MENU_BACK},
       {CodeKeys::MAP_TOGGLE, KeyAction::MAP_TOGGLE}
     }};
+  }
 
+  KeyAction KeyActionResolver::resolve(std::string_view name) {
     std::string normalized(name);
     std::replace(normalized.begin(), normalized.end(), '-', '_');
     std::replace(normalized.begin(), normalized.end(), ' ', '_');
 
-    for (const auto& [key, value] : map) {
+    for (const auto& [key, value] : names) {
       if (Project::Utilities::StringUtils::iequals(key, normalized)) return value;
     }
     return KeyAction::NONE;
+  }
+
+  std::string_view KeyActionResolver::name(KeyAction action) {
+    for (const auto& [key, value] : names) {
+      if (value == action && !key.empty()) return key;
+    }
+    return {};
   }
 }

@@ -1,6 +1,5 @@
 """Serve the local scene editor for an authored Doeville scene."""
 
-from configparser import ConfigParser
 import hashlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
@@ -101,8 +100,7 @@ class EditorProject:
     if self.path.is_symlink() or not self.path.is_file():
       raise ValueError(f"Authored scene must be a project file: {self.path}")
 
-    config = ConfigParser(interpolation=None, strict=False)
-    config.read(project.config, encoding="utf-8-sig")
+    config = project.read_config()
     self.title = config.get("Window", "title", fallback=project.id)
     self.viewport = {
       "width": max(1, config.getint("Window", "width", fallback=1280)),

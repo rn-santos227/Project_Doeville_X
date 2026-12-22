@@ -9,8 +9,6 @@
 #include "helpers/null_checker/NullChecker.h"
 #include "libraries/constants/Constants.h"
 #include "libraries/keys/Keys.h"
-#include "platform/renderer/OpenGLRenderer.h"
-#include "platform/renderer/VulkanRenderer.h"
 #include "utilities/exception/EngineException.h"
 #include "utilities/profiler/Profiler.h"
 #include "utilities/thread/ThreadPool.h"

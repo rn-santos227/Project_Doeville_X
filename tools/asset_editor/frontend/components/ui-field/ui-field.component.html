@@ -1,0 +1,19 @@
+<form class="ui-card" id="component-form" aria-labelledby="sample-fields">
+  <header class="ui-card-header"><h2 id="sample-fields">Text fields and dropdowns</h2></header>
+  <div class="ui-card-body ui-stack">
+    <div class="ui-field">
+      <label class="ui-label" for="component-name">Asset name</label>
+      <input class="ui-control" id="component-name" name="name" placeholder="e.g. Forest tiles" required aria-describedby="component-name-help">
+      <p class="ui-help" id="component-name-help">Give the asset a display name.</p>
+    </div>
+    <div class="ui-field">
+      <!-- include:components/ui-select/ui-select.component.html -->
+    </div>
+    <div class="ui-field">
+      <label class="ui-label" for="component-notes">Notes</label>
+      <textarea class="ui-control" id="component-notes" name="notes" rows="2" placeholder="Optional notes"></textarea>
+    </div>
+    <p class="ui-alert" data-tone="success" id="component-form-output" role="status" hidden></p>
+  </div>
+  <footer class="ui-card-footer"><button class="ui-button" type="reset">Reset</button><button class="ui-button ui-button--primary" type="submit">Try form</button></footer>
+</form>

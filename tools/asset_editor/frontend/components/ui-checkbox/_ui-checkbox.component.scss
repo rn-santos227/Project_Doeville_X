@@ -1,0 +1,3 @@
+@use "../../styles/choices";
+
+.ui-checkbox { @include choices.input; }

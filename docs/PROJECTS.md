@@ -26,6 +26,10 @@ python -B tools/game_project.py build projects/starter
 python -B tools/game_project.py package projects/starter
 ```
 
+Use `python -B tools/game_project.py inspect projects/starter` to print project
+metadata and the asset catalog as JSON. The studio uses the same project tool
+to read the catalog and build native playtests.
+
 `build` prints the launcher path in a fresh directory under `build/projects/`.
 `package` prints the ZIP path under `dist/`. Extract the whole archive and run
 the launcher inside its project folder. Pass `--output` to choose a new build

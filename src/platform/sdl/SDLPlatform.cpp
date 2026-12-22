@@ -8,8 +8,7 @@ namespace Project::Platform {
 
   namespace Constants = Project::Libraries::Constants;
   SDLPlatform::SDLPlatform(LogsManager& logsManager)
-    : logsManager(logsManager), rendererAPI(nullptr), 
-      window(nullptr), renderer(nullptr), exitRequested(false), initialized(false) {}
+    : logsManager(logsManager), window(nullptr), renderer(nullptr), exitRequested(false) {}
 
   SDLPlatform::~SDLPlatform() {
     cleanup();
@@ -64,23 +63,14 @@ namespace Project::Platform {
       return false;
     }
 
-    if (rendererAPI) {
-      rendererAPI->init();
-    }
-
     SDL_RendererInfo rendererInfo{};
     if (SDL_GetRendererInfo(renderer, &rendererInfo) == 0 && rendererInfo.name) {
       logsManager.logMessage(std::string("SDL renderer: ") + rendererInfo.name);
     }
-    initialized = true;
     return true;
   }
 
   void SDLPlatform::present() {
-    if (rendererAPI) {
-      rendererAPI->present();
-      return;
-    }
     if (renderer) {
       SDL_RenderPresent(renderer);
     } else {
@@ -101,14 +91,9 @@ namespace Project::Platform {
     }
 
     SDL_Quit();
-    initialized = false;
   }
 
   void SDLPlatform::clear() {
-    if (rendererAPI) {
-      rendererAPI->clear();
-      return;
-    }
 
     if (renderer) {
       SDL_SetRenderDrawColor(renderer,
@@ -134,7 +119,4 @@ namespace Project::Platform {
     exitRequested = false;
   }
 
-  void SDLPlatform::setRendererAPI(std::unique_ptr<RendererAPI> api) {
-    rendererAPI = std::move(api);
-  }
 }

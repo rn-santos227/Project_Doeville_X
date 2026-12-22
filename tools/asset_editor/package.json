@@ -1,0 +1,19 @@
+{
+  "name": "doeville-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "npm run build:frontend && npm run build:server",
+    "build:frontend": "tsc -p frontend/tsconfig.json && sass --no-source-map frontend/styles/studio.scss dist/frontend/studio.css && node scripts/build-frontend.mjs",
+    "build:server": "tsc -p server/tsconfig.json",
+    "start": "node dist/server/main.js",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.3",
+    "sass": "1.89.2",
+    "typescript": "5.9.3"
+  }
+}

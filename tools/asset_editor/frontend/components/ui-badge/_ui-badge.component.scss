@@ -1,0 +1,3 @@
+@use "../../styles/tones";
+
+.ui-badge { @include tones.tone; display: inline-flex; padding: 2px 7px; border-radius: 999px; font: 11px/1.45 var(--studio-mono); }

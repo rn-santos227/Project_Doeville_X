@@ -23,14 +23,13 @@ namespace Project::Components {
   }
 
   BehaviorComponent::BehaviorComponent(Project::Utilities::LogsManager& logsManager)
-    : BaseComponent(logsManager), handler(logsManager) {}
+    : BaseComponent(logsManager) {}
 
   void BehaviorComponent::update(float deltaTime) {
     update(deltaTime, {});
   }
 
   void BehaviorComponent::update(float deltaTime, const std::vector<BehaviorEvent>& events) {
-    if (isActive()) handler.update();
     if (!decision || !owner) return;
 
     const bool validStep = std::isfinite(deltaTime) && deltaTime > 0.0f;

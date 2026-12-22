@@ -1,0 +1,5 @@
+.ui-card { min-width: 0; background: var(--studio-panel); border: 1px solid var(--studio-border); border-radius: var(--ui-card-radius); }
+.ui-card-header, .ui-card-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ui-space-2); padding: 10px 14px; }
+.ui-card-header { min-height: 49px; border-bottom: 1px solid var(--studio-border); }
+.ui-card-body { padding: 14px; }
+.ui-card-footer { border-top: 1px solid var(--studio-border); }

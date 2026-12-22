@@ -3,7 +3,6 @@
 
 #include "NativeBehavior.h"
 #include "components/BaseComponent.h"
-#include "handlers/behavior/BehaviorHandler.h"
 
 namespace Project { namespace Entities { class Entity; } }
 namespace Project { namespace Systems { class BehaviorSystem; } }
@@ -25,7 +24,6 @@ namespace Project::Components {
     void setNativeBehavior(const NativeBehavior& behavior);
     const BehaviorMemory& getMemory() const { return memory; }
     void onDetach() override;
-    Project::Handlers::BehaviorHandler& getHandler() { return handler; }
 
   private:
     friend class Systems::BehaviorSystem;
@@ -34,7 +32,6 @@ namespace Project::Components {
     void releaseMovement();
 
     Project::Entities::Entity* owner = nullptr;
-    Project::Handlers::BehaviorHandler handler;
     BehaviorDecision decision;
     BehaviorMemory memory;
     std::optional<SDL_FPoint> previousDestination;

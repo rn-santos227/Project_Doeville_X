@@ -29,6 +29,9 @@ python -B tools/game_project.py package projects/starter
 See [Standalone Lua projects](docs/PROJECTS.md) for the manifest, output paths,
 and packaging the bundled sample.
 
+Use [Doeville Studio](tools/asset_editor/README.md) to browse project assets and
+launch a native playtest from the local web app.
+
 See [AI-assisted development](docs/AI_DEVELOPMENT.md) for running a model against
 a Lua project with a shared spending cap and per-stage usage reporting.
 

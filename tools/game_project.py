@@ -1,6 +1,7 @@
-"""Import assets, build, and package Doeville Lua projects."""
+"""Inspect, edit, build, and package Doeville Lua projects."""
 
 import argparse
+from configparser import ConfigParser, Error as ConfigError
 from dataclasses import dataclass
 import json
 import os
@@ -36,6 +37,12 @@ class Project:
   def name(self):
     return f"{self.id}-{self.version}"
 
+  def read_config(self):
+    config = ConfigParser(interpolation=None, strict=False)
+    with self.config.open(encoding="utf-8-sig") as stream:
+      config.read_file(stream)
+    return config
+
 
 def load_project(path):
   path = path.resolve()
@@ -67,6 +74,29 @@ def load_project(path):
   if not (manifest.parent / "scripts").is_dir():
     raise ValueError(f"Project scripts directory is missing: {manifest.parent / 'scripts'}")
   return Project(manifest.parent, data, project_id, version, config_path)
+
+
+def inspect(project):
+  config = project.read_config()
+  assets = []
+  for asset_id, record in sorted(asset_pipeline.load_registry(project.root).items()):
+    kind, source = record["type"], record["source"]
+    item = {"id": asset_id, "type": kind, "source": source, "available": True}
+    if kind == "tileset":
+      item["tileSize"] = record["tile_size"]
+    try:
+      asset_pipeline.source_path(project.root, Path(source), kind)
+    except (OSError, ValueError):
+      item["available"] = False
+    assets.append(item)
+  return {
+    "id": project.id,
+    "version": project.version,
+    "root": str(project.root),
+    "title": config.get("Window", "title", fallback=project.id),
+    "entryState": config.get("Game", "initial_state", fallback=""),
+    "assets": assets,
+  }
 
 
 def copy_content(source, destination, exclude=()):
@@ -151,6 +181,8 @@ def package(project, engine, output):
 def main():
   parser = argparse.ArgumentParser(description=__doc__)
   commands = parser.add_subparsers(dest="command", required=True)
+  inspect_command = commands.add_parser("inspect", help="print project metadata and the asset catalog as JSON")
+  inspect_command.add_argument("project", type=Path, help="project directory or manifest path")
   edit_command = commands.add_parser("edit", help="open a local editor for an authored scene")
   edit_command.add_argument("project", type=Path, help="project directory or manifest path")
   edit_command.add_argument("scene", nargs="?", help="scene name, if the project has more than one scene")
@@ -177,6 +209,9 @@ def main():
   args = parser.parse_args()
   try:
     project = load_project(args.project)
+    if args.command == "inspect":
+      print(json.dumps(inspect(project)))
+      return
     if args.command == "edit":
       if __package__:
         from . import scene_editor
@@ -199,7 +234,7 @@ def main():
       raise ValueError(f"Engine file is not executable: {engine}")
     command = build if args.command == "build" else package
     output = command(project, engine, args.output)
-  except (OSError, ValueError, subprocess.CalledProcessError) as error:
+  except (OSError, ValueError, ConfigError, subprocess.CalledProcessError) as error:
     parser.exit(1, f"{parser.prog}: {error}\n")
   print(output)
 

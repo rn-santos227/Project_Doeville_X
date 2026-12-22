@@ -3,10 +3,8 @@
 
 #include <SDL.h>
 #include <string>
-#include <memory>
 
 #include "platform/Platform.h"
-#include "platform/renderer/RendererAPI.h"
 #include "platform/sdl/MusicOutput.h"
 #include "utilities/logs_manager/LogsManager.h"
 
@@ -29,18 +27,14 @@ namespace Project::Platform {
     bool isExitRequested() const override;
     void clearExitRequest() override;
 
-    void setRendererAPI(std::unique_ptr<RendererAPI> api);
-
   private:
     Project::Utilities::LogsManager& logsManager;
-    std::unique_ptr<RendererAPI> rendererAPI;
     Project::Music::MusicOutput music;
 
     SDL_Window* window;
     SDL_Renderer* renderer;
 
     bool exitRequested;
-    bool initialized;
   };
 }
 

@@ -1,0 +1,23 @@
+.ui-field { display: grid; gap: var(--ui-space-1); min-width: 0; }
+.ui-label { color: var(--studio-text); font-weight: 650; }
+.ui-help, .ui-error { margin: 0; font-size: 12px; }
+.ui-help { color: var(--studio-muted); }
+.ui-error { color: var(--studio-danger); }
+
+.ui-control {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--ui-control-height);
+  padding: 7px 9px;
+  color: var(--studio-text);
+  background: var(--studio-inset);
+  border: 1px solid var(--studio-border);
+  border-radius: var(--ui-radius);
+
+  &::placeholder { color: var(--studio-muted); }
+  &[readonly] { color: var(--studio-muted); }
+  &:disabled { opacity: .55; }
+  &[aria-invalid="true"], &:user-invalid { border-color: var(--studio-danger-border); }
+}
+
+textarea.ui-control { min-height: 88px; resize: vertical; }

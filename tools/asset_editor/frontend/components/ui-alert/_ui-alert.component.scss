@@ -1,0 +1,3 @@
+@use "../../styles/tones";
+
+.ui-alert { @include tones.tone; padding: 8px 12px; border-radius: var(--ui-radius); }

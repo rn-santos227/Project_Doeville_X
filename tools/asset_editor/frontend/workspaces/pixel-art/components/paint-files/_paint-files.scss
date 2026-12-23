@@ -1,0 +1,5 @@
+.paint-document { display: flex; justify-content: space-between; gap: 10px; padding: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.paint-document > .ui-field { flex: 1 1 130px; max-width: 300px; }
+.paint-document .ui-row { gap: 5px; }
+.paint-project-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 12px; color: var(--studio-muted); font-size: 12px; }
+#paint-project-status { color: var(--studio-accent); }

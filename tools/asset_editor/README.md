@@ -47,6 +47,8 @@ The root package keeps one dependency lockfile. `npm run build` builds both side
 
 ## Animate a texture
 
+Select a populated layer and frame, then choose **Edit frame**. Pixel Art Editor opens the original sprite before motion transforms. **Apply frame** (Ctrl/Cmd+S) updates the project sheet and returns to Animation Studio. Every clip using those pixels sees the change. **Cancel** discards the edit. Apply before reloading, since frame edits are held in memory.
+
 Use the toolbar arrows or Ctrl/Cmd+Z to undo and Ctrl/Cmd+Shift+Z or Ctrl+Y to redo. Text and number fields keep their native shortcuts while focused. Scrubbing preserves redo. History holds up to 40 edits for the current texture and resets on reload or texture change. The restored draft is autosaved.
 
 Choose **Animate** on a texture in the Asset Library or open **Animation**. Set cell width and height in pixels and the default frame duration in milliseconds. Click cells in order or slice all complete cells from left to right, top to bottom. Select thumbnails to edit timing, duplicate, reorder or remove frames. Onion skin overlays adjacent poses while paused.

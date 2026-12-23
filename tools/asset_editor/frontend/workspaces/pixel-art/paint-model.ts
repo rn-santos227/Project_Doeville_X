@@ -1,7 +1,9 @@
 export type Color = readonly [number, number, number, number];
-export interface Layer { id: string; name: string; visible: boolean; opacity: number; pixels: Uint8ClampedArray; }
-export interface Artwork { version: 1; name: string; width: number; height: number; active: string; layers: Layer[]; }
+export interface Layer { id: string; name: string; visible: boolean; locked: boolean; opacity: number; pixels: Uint8ClampedArray; }
+export interface AssetOrigin { project: string; id: string; sha256: string; source?: string; }
+export interface Artwork { version: 1; name: string; width: number; height: number; active: string; layers: Layer[]; origin?: AssetOrigin; }
 export interface Box { x: number; y: number; width: number; height: number; }
+export interface PixelRegion { width: number; height: number; pixels: Uint8ClampedArray; }
 export const MAX_LAYERS = 16;
 export const MAX_PIXELS = 2_097_152; // Across all layers: at most 8 MiB per document.
 
@@ -11,7 +13,7 @@ export function checkSize(width: number, height: number, layers = 1) {
   }
 }
 export function newLayer(width: number, height: number, name: string): Layer {
-  return { id: crypto.randomUUID(), name, visible: true, opacity: 1, pixels: new Uint8ClampedArray(width * height * 4) };
+  return { id: crypto.randomUUID(), name, visible: true, locked: false, opacity: 1, pixels: new Uint8ClampedArray(width * height * 4) };
 }
 export function newArtwork(width = 64, height = 64, name = "Untitled") : Artwork {
   checkSize(width, height);
@@ -26,6 +28,33 @@ export function boxBetween(x: number, y: number, endX: number, endY: number): Bo
   return { x: Math.min(x, endX), y: Math.min(y, endY), width: Math.abs(x - endX) + 1, height: Math.abs(y - endY) + 1 };
 }
 export function contains(box: Box, x: number, y: number) { return x >= box.x && y >= box.y && x < box.x + box.width && y < box.y + box.height; }
+export function selectionAfterDrag(start: readonly [number, number], end: readonly [number, number], dragged: boolean): Box | undefined {
+  return dragged ? boxBetween(...start, ...end) : undefined;
+}
+export function copyPixels(art: Artwork, box: Box): PixelRegion {
+  const pixels = new Uint8ClampedArray(box.width * box.height * 4), source = currentLayer(art).pixels;
+  for (let row = 0; row < box.height; row++) {
+    const offset = ((box.y + row) * art.width + box.x) * 4;
+    pixels.set(source.subarray(offset, offset + box.width * 4), row * box.width * 4);
+  }
+  return { width: box.width, height: box.height, pixels };
+}
+export function pastePixels(art: Artwork, region: PixelRegion, x: number, y: number) {
+  const pixels = currentLayer(art).pixels;
+  for (let row = 0; row < region.height; row++) for (let col = 0; col < region.width; col++) {
+    const offset = (row * region.width + col) * 4;
+    putPixel(art, pixels, x + col, y + row, [region.pixels[offset]!, region.pixels[offset + 1]!, region.pixels[offset + 2]!, region.pixels[offset + 3]!]);
+  }
+}
+export function sprayPixels(art: Artwork, x: number, y: number, size: number, color: Color, clip?: Box, random = Math.random) {
+  const pixels = currentLayer(art).pixels, radius = Math.max(0, (size - 1) / 2);
+  const count = Math.max(1, Math.ceil(size * size / 24));
+  for (let i = 0; i < count; i++) {
+    const angle = random() * Math.PI * 2, distance = Math.sqrt(random()) * radius;
+    const dx = Math.round(Math.cos(angle) * distance), dy = Math.round(Math.sin(angle) * distance);
+    putPixel(art, pixels, x + dx, y + dy, color, clip);
+  }
+}
 
 export function putPixel(art: Artwork, pixels: Uint8ClampedArray, x: number, y: number, color: Color, clip?: Box) {
   if (x < 0 || y < 0 || x >= art.width || y >= art.height || (clip && !contains(clip, x, y))) return;
@@ -135,10 +164,32 @@ export function decodeArtwork(source: string): Artwork {
     const binary = atob(layer.pixels);
     if (binary.length !== data.width * data.height * 4) throw new Error("The layer size does not match the canvas.");
     ids.add(layer.id);
-    return { id: layer.id, name: layer.name, visible: layer.visible, opacity: layer.opacity, pixels: Uint8ClampedArray.from(binary, char => char.charCodeAt(0)) };
+    if (layer.locked !== undefined && typeof layer.locked !== "boolean") throw new Error("Invalid layer lock.");
+    return { id: layer.id, name: layer.name, visible: layer.visible, locked: layer.locked === true, opacity: layer.opacity, pixels: Uint8ClampedArray.from(binary, char => char.charCodeAt(0)) };
   });
   if (!ids.has(data.active)) throw new Error("The active layer is missing.");
-  return { version: 1, width: data.width, height: data.height, name: data.name, active: data.active, layers };
+  let origin: AssetOrigin | undefined;
+  if (data.origin !== undefined) {
+    const value = data.origin;
+    if (!value || typeof value.project !== "string" || value.project.length > 4096 || typeof value.id !== "string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(value.id) || typeof value.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(value.sha256)) throw new Error("Invalid artwork origin.");
+    if (value.source !== undefined && (typeof value.source !== "string" || value.source.length > 4096)) throw new Error("Invalid artwork source.");
+    origin = { project: value.project, id: value.id, sha256: value.sha256, ...(value.source ? { source: value.source } : {}) };
+  }
+  return { version: 1, width: data.width, height: data.height, name: data.name, active: data.active, layers, ...(origin ? { origin } : {}) };
+}
+
+export function mergeLayerDown(art: Artwork) {
+  const index = art.layers.findIndex(layer => layer.id === art.active);
+  const top = art.layers[index], below = art.layers[index - 1];
+  if (!top || !below || !top.visible || !below.visible || top.locked || below.locked) throw new Error("Merge needs two visible, unlocked layers.");
+  const pixels = new Uint8ClampedArray(top.pixels.length);
+  for (let i = 0; i < pixels.length; i += 4) {
+    const a = top.pixels[i + 3]! / 255 * top.opacity, b = below.pixels[i + 3]! / 255 * below.opacity, alpha = a + b * (1 - a);
+    if (!alpha) continue;
+    for (let c = 0; c < 3; c++) pixels[i + c] = (top.pixels[i + c]! * a + below.pixels[i + c]! * b * (1 - a)) / alpha;
+    pixels[i + 3] = alpha * 255;
+  }
+  art.layers.splice(index - 1, 2, { ...below, opacity: 1, pixels }); art.active = below.id;
 }
 
 export class PaintHistory {
@@ -147,6 +198,9 @@ export class PaintHistory {
   get canUndo() { return this.undoStack.length > 0; }
   get canRedo() { return this.redoStack.length > 0; }
   reset() { this.undoStack = []; this.redoStack = []; }
+  refreshOrigin(origin: AssetOrigin) {
+    for (const art of [...this.undoStack, ...this.redoStack]) if (art.origin?.id === origin.id && art.origin.project === origin.project) art.origin = { ...origin };
+  }
   push(before: Artwork) {
     this.undoStack.push(before); this.redoStack = [];
     let bytes = this.undoStack.reduce((total, art) => total + art.width * art.height * art.layers.length * 4, 0);

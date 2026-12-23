@@ -5,6 +5,7 @@ export interface Asset {
   type: AssetType;
   source: string;
   available: boolean;
+  sha256: string;
   tileSize?: [number, number];
 }
 

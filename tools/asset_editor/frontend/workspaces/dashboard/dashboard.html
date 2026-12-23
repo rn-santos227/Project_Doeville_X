@@ -1,0 +1,29 @@
+<section class="workspace" id="view-dashboard" aria-labelledby="project-title">
+<section class="project-bar" aria-labelledby="project-title">
+  <div class="project-heading">
+    <p class="breadcrumb">Dashboard</p>
+    <h1 id="project-title">Opening project…</h1>
+    <p class="project-meta" id="project-meta"></p>
+  </div>
+  <button class="ui-button" type="button" data-modal-open="project-import" aria-haspopup="dialog" aria-controls="project-import">Import Project</button>
+</section>
+<div class="dashboard-overview" aria-label="Project overview">
+  <a class="ui-card overview-card" href="#assets"><span>Registered assets</span><strong id="dashboard-assets">—</strong><small>Open Asset Library <span aria-hidden="true">→</span></small></a>
+  <div class="ui-card overview-card"><span>Entry state</span><strong id="dashboard-entry">—</strong></div>
+  <a class="ui-card overview-card" href="#playtest"><span>Native playtest</span><strong id="dashboard-status">Idle</strong><small>View Playtest Output <span aria-hidden="true">→</span></small></a>
+</div>
+<div class="dashboard-details">
+  <section class="ui-card" aria-labelledby="project-details-title">
+    <div class="ui-card-header"><h2 id="project-details-title">Project details</h2></div>
+    <dl class="facts dashboard-facts">
+      <dt>Project ID</dt><dd id="project-id">—</dd>
+      <dt>Manifest</dt><dd id="project-manifest">—</dd>
+      <dt>Engine</dt><dd id="engine-path">Checking engine…</dd>
+    </dl>
+  </section>
+  <section class="ui-card" aria-labelledby="recent-title">
+    <div class="ui-card-header"><h2 id="recent-title">Recent projects</h2></div>
+    <ul class="project-list" id="recent-projects"></ul>
+  </section>
+</div>
+</section>

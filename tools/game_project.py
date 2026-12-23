@@ -81,7 +81,7 @@ def inspect(project):
   assets = []
   for asset_id, record in sorted(asset_pipeline.load_registry(project.root).items()):
     kind, source = record["type"], record["source"]
-    item = {"id": asset_id, "type": kind, "source": source, "available": True}
+    item = {"id": asset_id, "type": kind, "source": source, "available": True, "sha256": record["sha256"]}
     if kind == "tileset":
       item["tileSize"] = record["tile_size"]
     try:

@@ -1,3 +1,9 @@
+@use "components/paint-tools/paint-tools";
+@use "components/paint-layers/paint-layers";
+@use "components/paint-files/paint-files";
+@use "components/paint-slicer/paint-slicer";
+@use "components/paint-project/paint-project";
+@use "components/paint-selection/paint-selection";
 .paint {
   .ui-card-header h2 { font-size: 13px; }
   .ui-card-body { padding: 12px; }
@@ -8,39 +14,30 @@
   output { float: right; color: var(--studio-muted); font-weight: 400; }
   [aria-pressed="true"] { border-color: var(--studio-accent); color: var(--studio-accent); background: #28362b; }
 }
-.paint-document { display: flex; justify-content: space-between; gap: 12px; padding: 10px; flex-wrap: wrap; margin-bottom: 12px; }
-.paint-document > .ui-field { flex: 1 1 140px; max-width: 300px; }
-.paint-layout { display: grid; grid-template-columns: 140px minmax(0, 1fr) 220px; gap: 12px; align-items: start; }
-.paint-tool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 10px; }
-.paint-tool-grid .ui-button { padding: 6px 3px; font-size: 11px; min-height: 36px; }
-.paint-inspector { gap: 12px; min-width: 0; }
-.paint-palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
-.paint-swatch { width: 100%; height: 25px; border: 1px solid #ffffff50; border-radius: 4px; cursor: pointer; }
+.paint-layout { display: grid; grid-template-columns: 88px minmax(0, 1fr) 270px; gap: 12px; align-items: start; }
+.paint-inspector { gap: 12px; min-width: 0; max-height: calc(100vh - 220px); overflow: auto; scrollbar-width: thin; position: sticky; top: 12px; }
 .paint-main { min-width: 0; overflow: hidden; }
 .paint-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 10px; border-bottom: 1px solid var(--studio-border); }
 .paint-zoom { display: flex; gap: 6px; align-items: center; color: var(--studio-muted); font-size: 12px; }
 .paint-zoom select { width: 95px; }
+.paint-toolbar .ui-button { --button-height: 32px; min-height: 32px; height: 32px; }
+.paint-toolbar .ui-select { min-height: 32px; height: 32px; padding-block: 4px; }
 .paint-viewport { height: clamp(320px, 59vh, 720px); overflow: auto; padding: 24px; background: #0b0f10; overscroll-behavior: contain; }
 .paint-surface { position: relative; width: max-content; box-shadow: 0 0 0 1px #77817b; background: repeating-conic-gradient(#303738 0% 25%, #242a2b 0% 50%) 0 0 / 16px 16px; }
 .paint-surface canvas { display: block; image-rendering: pixelated; touch-action: none; cursor: crosshair; }
 .paint-surface svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .paint-status { display: flex; flex-wrap: wrap; gap: 5px 12px; padding: 8px 12px; color: var(--studio-muted); font: 11px/1.5 var(--studio-mono); border-top: 1px solid var(--studio-border); }
 #paint-draft { margin-left: auto; }
-.paint-selection-actions { padding: 8px 10px; border-top: 1px solid var(--studio-border); }
-.paint-layer-list { max-height: 240px; overflow: auto; display: grid; padding: 6px; gap: 4px; }
-.paint-layer-row { display: flex; gap: 6px; align-items: center; }
-.paint-layer-row .ui-button { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.paint-layer-row .ui-checkbox { flex-shrink: 0; }
 .paint-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .paint-shortcuts { margin-top: 12px; }
-@media (max-width: 1000px) {
-  .paint-layout { grid-template-columns: 140px minmax(0, 1fr); }
-  .paint-inspector { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: start; }
+
+@media (max-width: 1050px) {
+  .paint-layout { grid-template-columns: 88px minmax(0, 1fr); }
+  .paint-inspector { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: start; max-height: none; overflow: visible; position: static; }
 }
 @media (max-width: 650px) {
   .paint-layout { grid-template-columns: minmax(0, 1fr); }
+  .paint-inspector { grid-template-columns: minmax(0, 1fr); }
   .paint-tools .paint-tool-grid { grid-template-columns: repeat(5, 1fr); }
-  .paint-tools > .ui-card-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
-  .paint-tools .paint-palette { grid-template-columns: repeat(8, 1fr); grid-column: 1 / -1; }
   .paint-viewport { padding: 12px; height: 420px; }
 }

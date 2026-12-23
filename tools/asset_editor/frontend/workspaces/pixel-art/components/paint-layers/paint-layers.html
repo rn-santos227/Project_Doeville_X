@@ -1,0 +1,13 @@
+<section class="ui-card paint-layers-panel" aria-labelledby="paint-layers-title">
+  <div class="ui-card-header"><h2 id="paint-layers-title">Layers</h2><span class="ui-help" id="paint-layer-count"></span><button class="ui-button ui-button--small" id="paint-layer-add" type="button">New Layer</button></div>
+  <div class="paint-layer-properties ui-stack">
+    <label class="ui-field"><span class="sr-only">Find layer</span><input class="ui-control" type="search" id="paint-layer-filter" placeholder="Find layer…" aria-label="Find layer"></label>
+    <label class="ui-field"><span class="ui-label">Opacity <output id="paint-opacity-value">100%</output></span><input type="range" id="paint-opacity" min="0" max="100" value="100" aria-label="Layer opacity"></label>
+  </div>
+  <div class="paint-layer-list" id="paint-layers" role="group" aria-label="Layer library, top to bottom"></div>
+  <div class="paint-layer-properties ui-stack">
+    <label class="ui-field"><span class="sr-only">Layer name</span><input class="ui-control" id="paint-layer-name" maxlength="100" aria-label="Layer name"></label>
+    <div class="ui-row paint-layer-actions" aria-label="Layer actions"><button class="ui-button ui-button--small" id="paint-layer-up" type="button">Up</button><button class="ui-button ui-button--small" id="paint-layer-down" type="button">Down</button><button class="ui-button ui-button--small" id="paint-layer-copy" type="button">Duplicate</button><button class="ui-button ui-button--small" id="paint-layer-merge" type="button">Merge Down</button><button class="ui-button ui-button--small ui-button--danger" id="paint-layer-delete" type="button">Delete</button></div>
+    <p class="ui-help">Drag layers to reorder. The eye controls visibility; the lock protects pixels.</p>
+  </div>
+</section>

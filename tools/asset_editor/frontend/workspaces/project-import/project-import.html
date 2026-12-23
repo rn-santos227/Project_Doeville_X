@@ -1,0 +1,21 @@
+<template id="project-import-content">
+  <form class="import-form" id="import-form" aria-label="Open local project">
+    <label class="ui-label" for="project-path">Project folder or manifest</label>
+    <div class="import-path">
+      <input class="ui-control" id="project-path" type="text" autocomplete="off" spellcheck="false" placeholder="Enter a full path" aria-describedby="import-help" required autofocus>
+      <button class="ui-button" type="button" id="browse-folders" aria-expanded="false" aria-controls="folder-browser">Browse folders</button>
+    </div>
+    <p class="ui-help" id="import-help">Choose a project folder or its <code>project.json</code> to open it in place.</p>
+    <section class="ui-card folder-browser" id="folder-browser" aria-labelledby="folders-title" hidden>
+      <div class="ui-card-header"><h3 id="folders-title">Local folders</h3><button class="ui-button ui-button--small" type="button" id="folder-parent" disabled>Up one level</button></div>
+      <div class="folder-location"><p id="folder-current">Loading folders…</p><button class="ui-button ui-button--small" type="button" id="folder-use" hidden>Use this project</button></div>
+      <ul class="project-list" id="folder-list"></ul>
+    </section>
+    <p id="import-status" class="form-status" role="status" hidden></p>
+    <p id="import-error" class="ui-alert form-error" data-tone="danger" role="alert" hidden></p>
+    <div class="modal-actions">
+      <button class="ui-button" type="button" data-modal-dismiss>Cancel</button>
+      <button class="ui-button ui-button--primary" id="open-project" type="submit">Open project</button>
+    </div>
+  </form>
+</template>

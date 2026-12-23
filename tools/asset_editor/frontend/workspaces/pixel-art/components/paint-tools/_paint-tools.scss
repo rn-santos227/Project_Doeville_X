@@ -1,0 +1,9 @@
+.paint-tool-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; padding: 7px; }
+.paint-tool-grid .ui-button { width: 32px; height: 36px; min-height: 36px; padding: 0; }
+.paint-tools .ui-card-header { padding: 10px; justify-content: center; }
+.paint-tool-options { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 7px 10px; border-bottom: 1px solid var(--studio-border); font-size: 12px; color: var(--studio-muted); }
+.paint-tool-options > label:first-child { display: flex; align-items: center; gap: 7px; }
+.paint-tool-options input[type="number"] { width: 56px; min-height: 30px; padding: 3px 6px; }
+.paint-color-fields { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 8px; align-items: center; }
+.paint-palette { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; }
+.paint-swatch { width: 100%; min-width: 0; height: 24px; padding: 0; border: 1px solid #ffffff50; border-radius: 4px; cursor: pointer; }

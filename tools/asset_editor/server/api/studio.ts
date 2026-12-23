@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { PlaytestAction, Project, RecentProject, StudioProject } from "../../shared/contracts.js";
 import { Playtest } from "../services/playtest.js";
+import { readLayeredArtwork, readPaintUpload, savePaint } from "../services/paint.js";
 import { browseProjectFolders, inside, inspectProject, localPath, locateManifest, resolveMedia } from "../services/project.js";
 
 interface StudioOptions {
@@ -18,7 +19,7 @@ interface StudioOptions {
 
 const host = "127.0.0.1";
 const frontendRoot = fileURLToPath(new URL("../../frontend/", import.meta.url));
-const frontendAsset = /^\/frontend\/((?:[a-z0-9-]+\/)*[a-z0-9.-]+\.(js|css))$/;
+const frontendAsset = /^\/frontend\/((?:[a-z0-9-]+\/)*[a-z0-9.-]+\.(js|css|svg))$/;
 
 function json(response: ServerResponse, status: number, data: unknown) {
   response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
@@ -34,7 +35,7 @@ async function serveFrontend(pathname: string, root: string, response: ServerRes
     json(response, 404, { error: "Frontend file not found." });
     return true;
   }
-  const type = !asset ? "text/html" : asset[2] === "css" ? "text/css" : "text/javascript";
+  const type = !asset ? "text/html" : asset[2] === "svg" ? "image/svg+xml" : asset[2] === "css" ? "text/css" : "text/javascript";
   const content = await readFile(file);
   response.writeHead(200, { "Content-Type": `${type}; charset=utf-8` }).end(content);
   return true;
@@ -99,6 +100,7 @@ export async function startStudio(options: StudioOptions) {
   let recent: RecentProject[] = [{ title: current.project.title, manifest: initial }];
   let revision = 0;
   let opening = false;
+  let saving = false;
   let origin = "";
   const view = (): StudioProject => ({ project: current.project, manifest: current.manifest, recent, engine: options.engine, revision });
   const server = createServer(async (request, response) => {
@@ -120,8 +122,9 @@ export async function startStudio(options: StudioOptions) {
       if (method === "GET" && await serveFrontend(pathname, publicRoot, response)) return;
       if (method === "GET" && pathname === "/api/project") {
         const active = current;
+        const inspectedRevision = revision;
         const refreshed = await inspectProject(options.python, active.manifest);
-        if (active !== current) {
+        if (active !== current || inspectedRevision !== revision || saving) {
           json(response, 200, view());
           return;
         }
@@ -145,7 +148,7 @@ export async function startStudio(options: StudioOptions) {
         return;
       }
       if (method === "POST" && pathname === "/api/project/open") {
-        if (opening || current.playtest.isBusy()) {
+        if (saving || opening || current.playtest.isBusy()) {
           json(response, 409, { error: opening ? "Wait for the current project to open." : "Stop the current playtest before opening a project." });
           return;
         }
@@ -168,6 +171,34 @@ export async function startStudio(options: StudioOptions) {
         } finally {
           opening = false;
         }
+        return;
+      }
+      if (method === "POST" && pathname === "/api/paint/save") {
+        if (saving || opening || request.headers["x-studio-project"] !== String(revision) || ["building", "starting", "stopping"].includes(current.playtest.status().phase)) {
+          json(response, 409, { error: "Wait for the current save or build, then refresh the project before saving." });
+          return;
+        }
+        saving = true;
+        try {
+          const { source } = await readPaintUpload(request);
+          await savePaint(options.python, current.manifest, source);
+          current.project = await inspectProject(options.python, current.manifest);
+          revision++;
+          json(response, 200, view());
+        } catch (error) { json(response, 400, { error: (error as Error).message }); }
+        finally { saving = false; }
+        return;
+      }
+      if (method === "GET" && pathname.startsWith("/api/artwork/")) {
+        const active = current, openedRevision = revision;
+        if (new URLSearchParams(query).get("project") !== String(revision)) {
+          json(response, 409, { error: "The active project changed. Refresh the studio." }); return;
+        }
+        const asset = active.project.assets.find(item => item.id === decodeURIComponent(pathname.slice("/api/artwork/".length)));
+        const content = asset && await readLayeredArtwork(active.project, asset);
+        if (revision !== openedRevision) json(response, 409, { error: "The active project changed." });
+        else if (content) response.writeHead(200, { "Content-Type": "application/json; charset=utf-8" }).end(content);
+        else json(response, 404, { error: "This asset has no layered artwork." });
         return;
       }
       if ((method === "GET" || method === "HEAD") && pathname.startsWith("/api/media/")) {
@@ -193,7 +224,7 @@ export async function startStudio(options: StudioOptions) {
       const action = /^\/api\/playtest\/(play|stop|restart|clean)$/.exec(pathname)?.[1] as PlaytestAction | undefined;
       if (method === "POST" && action) {
         const requestedRevision = request.headers["x-studio-project"];
-        if (opening || (requestedRevision !== undefined && requestedRevision !== String(revision))) {
+        if (saving || opening || (requestedRevision !== undefined && requestedRevision !== String(revision))) {
           json(response, 409, { error: "The active project is changing. Refresh the studio before starting a playtest." });
           return;
         }

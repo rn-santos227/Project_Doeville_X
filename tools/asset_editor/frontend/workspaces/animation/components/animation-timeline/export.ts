@@ -1,4 +1,4 @@
-import { paintPose } from "../animation-stage/motion.js";
+import { paintPose } from "../animation-stage/paint-pose.js";
 import type { Frame } from "../../clip.js";
 import { composite, type Layer } from "./model.js";
 

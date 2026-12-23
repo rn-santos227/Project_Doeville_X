@@ -1,36 +1,15 @@
 <section class="workspace paint" id="view-pixel-art" aria-labelledby="paint-title" hidden>
   <header class="workspace-heading"><h1 id="paint-title">Pixel Art</h1><p>Draw sprites, build layered artwork, and slice sprite sheets.</p></header>
-  <div class="ui-card paint-document">
-    <label class="ui-field"><span class="sr-only">Artwork name</span><input id="paint-name" class="ui-control" value="Untitled" maxlength="100" aria-label="Artwork name"></label>
-    <div class="ui-row" aria-label="Artwork files">
-      <button class="ui-button" type="button" id="paint-new">New</button>
-      <button class="ui-button" type="button" id="paint-resize">Resize</button>
-      <button class="ui-button" type="button" id="paint-open">Open File</button>
-      <input id="paint-file" type="file" accept="image/png,.dxpaint,application/json" hidden>
-      <button class="ui-button" type="button" id="paint-save">Save Artwork</button>
-      <button class="ui-button ui-button--primary" type="button" id="paint-export">Export PNG</button>
-    </div>
-  </div>
-  <p class="ui-alert" data-tone="danger" id="paint-error" role="alert" hidden></p>
+  <!-- include:workspaces/pixel-art/components/paint-files/paint-files.html -->
+    <p class="ui-alert" data-tone="danger" id="paint-error" role="alert" hidden></p>
   <div class="paint-layout">
-    <aside class="ui-card paint-tools" aria-label="Painting tools">
-      <div class="ui-card-header"><h2>Tools</h2></div>
-      <div class="paint-tool-grid" id="paint-tools" role="group" aria-label="Drawing tool"></div>
-      <div class="ui-card-body ui-stack">
-        <label class="ui-field"><span class="ui-label">Brush size</span><input id="paint-size" class="ui-control" type="number" value="1" min="1" max="32"></label>
-        <label class="ui-choice"><input class="ui-checkbox" id="paint-filled" type="checkbox"> Filled shapes</label>
-        <label class="ui-field"><span class="ui-label">Color</span><input id="paint-color" type="color" value="#b7ed9c" class="ui-control"></label>
-        <label class="ui-field"><span class="sr-only">Hex color</span><input id="paint-hex" class="ui-control" value="#b7ed9c" pattern="#[a-fA-F0-9]{6}" maxlength="7" aria-label="Hex color" spellcheck="false"></label>
-        <label class="ui-field"><span class="ui-label">Color opacity <output id="paint-alpha-value">100%</output></span><input id="paint-alpha" type="range" min="0" max="255" value="255"></label>
-        <div id="paint-palette" class="paint-palette" role="group" aria-label="Color palette"></div>
-        <button class="ui-button ui-button--small" id="paint-add-color" type="button">Keep Color</button>
-      </div>
-    </aside>
+    <!-- include:workspaces/pixel-art/components/paint-tools/paint-tools.html -->
     <div class="ui-card paint-main">
       <div class="paint-toolbar">
         <div class="ui-row"><button class="ui-button ui-button--small" id="paint-undo" type="button" title="Undo (Ctrl/Cmd Z)">Undo</button><button class="ui-button ui-button--small" id="paint-redo" type="button" title="Redo (Ctrl/Cmd Shift Z)">Redo</button></div>
-        <div class="ui-row"><label class="ui-choice"><input id="paint-grid" class="ui-checkbox" type="checkbox" checked> Grid</label><label class="paint-zoom">Zoom <select class="ui-control ui-select" id="paint-zoom" aria-label="Canvas zoom"><option value="0.25">25%</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option><option value="8" selected>800%</option><option value="12">1200%</option><option value="16">1600%</option><option value="32">3200%</option></select></label><button class="ui-button ui-button--small" id="paint-fit" type="button">Fit</button></div>
+        <div class="ui-row"><button id="paint-grid" class="ui-button ui-button--small" type="button" aria-pressed="true">Pixel Grid</button><button class="ui-button ui-button--small" id="paint-zoom-out" type="button">Zoom Out</button><label class="paint-zoom"><span class="sr-only">Zoom</span><select class="ui-control ui-select" id="paint-zoom" aria-label="Canvas zoom"><option value="0.25">25%</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option><option value="8" selected>800%</option><option value="12">1200%</option><option value="16">1600%</option><option value="32">3200%</option></select></label><button class="ui-button ui-button--small" id="paint-zoom-in" type="button">Zoom In</button><button class="ui-button ui-button--small" id="paint-fit" type="button">Fit</button></div>
       </div>
+      <div class="paint-tool-options"><label>Brush <input id="paint-size" class="ui-control" type="number" value="1" min="1" max="32" aria-label="Brush size"></label><label class="ui-choice"><input class="ui-checkbox" id="paint-filled" type="checkbox"> Filled shapes</label></div>
       <div class="paint-viewport" id="paint-viewport" tabindex="0" aria-label="Canvas viewport; scroll to pan">
         <div class="paint-surface" id="paint-surface">
           <canvas id="paint-canvas" width="64" height="64" tabindex="0" aria-label="Pixel art canvas. Use the drawing tools with a mouse, pen, or touch."></canvas>
@@ -43,42 +22,16 @@
         </div>
       </div>
       <div class="paint-status"><span id="paint-info">64 × 64 · Pen</span><span id="paint-position"></span><span id="paint-draft" role="status">Opening draft…</span></div>
-      <div class="paint-selection-actions ui-row" aria-label="Selection actions">
-        <button class="ui-button ui-button--small" id="paint-deselect" type="button">Deselect</button>
-        <button class="ui-button ui-button--small" id="paint-clear" type="button">Clear Pixels</button>
-        <button class="ui-button ui-button--small" id="paint-crop" type="button">Crop to Selection</button>
-        <button class="ui-button ui-button--small" id="paint-flip-x" type="button">Flip Horizontal</button>
-        <button class="ui-button ui-button--small" id="paint-flip-y" type="button">Flip Vertical</button>
-      </div>
+      <!-- include:workspaces/pixel-art/components/paint-selection/paint-selection.html -->
     </div>
     <aside class="paint-inspector ui-stack">
-      <section class="ui-card" aria-labelledby="paint-layers-title">
-        <div class="ui-card-header"><h2 id="paint-layers-title">Layers</h2><button class="ui-button ui-button--small" id="paint-layer-add" type="button">Add</button></div>
-        <div class="paint-layer-list" id="paint-layers" role="group" aria-label="Layers, top to bottom"></div>
-        <div class="ui-card-body ui-stack">
-          <label class="ui-field"><span class="ui-label">Layer name</span><input class="ui-control" id="paint-layer-name" maxlength="100"></label>
-          <label class="ui-field"><span class="ui-label">Layer opacity <output id="paint-opacity-value">100%</output></span><input type="range" id="paint-opacity" min="0" max="100" value="100"></label>
-          <div class="ui-row"><button class="ui-button ui-button--small" id="paint-layer-up" type="button">Up</button><button class="ui-button ui-button--small" id="paint-layer-down" type="button">Down</button><button class="ui-button ui-button--small" id="paint-layer-copy" type="button">Duplicate</button><button class="ui-button ui-button--small ui-button--danger" id="paint-layer-delete" type="button">Delete</button></div>
-          <p class="ui-help">Paint affects the active layer. Select an area to limit painting, then use Move to reposition its pixels.</p>
-        </div>
-      </section>
-      <section class="ui-card" aria-labelledby="paint-splicer-title">
-        <div class="ui-card-header"><h2 id="paint-splicer-title">Sprite Splicer</h2></div>
-        <div class="ui-card-body ui-stack">
-          <div class="paint-pair"><label class="ui-field"><span class="ui-label">Cell width</span><input class="ui-control" id="paint-cell-width" type="number" value="16" min="1" max="2048"></label><label class="ui-field"><span class="ui-label">Cell height</span><input class="ui-control" id="paint-cell-height" type="number" value="16" min="1" max="2048"></label></div>
-          <p class="ui-help">Choose Slice, then click a cell. Edge cells are clipped to the sheet.</p>
-          <p class="ui-help" id="paint-cell-info">No cell selected.</p>
-          <button class="ui-button" id="paint-slice-export" type="button">Export Selected Cell</button>
-          <button class="ui-button" id="paint-slice-extract" type="button">Extract Cell to Canvas</button>
-        </div>
-      </section>
-      <section class="ui-card" aria-labelledby="paint-project-title">
-        <div class="ui-card-header"><h2 id="paint-project-title">Project Images</h2></div>
-        <div class="ui-card-body ui-stack"><label class="ui-field"><span class="sr-only">Project image</span><select class="ui-control ui-select" id="paint-project-image" aria-label="Project image"></select></label><button class="ui-button" type="button" id="paint-project-open">Open Image</button><p class="ui-help">Opens a copy. Export PNG for the asset pipeline; Save Artwork keeps layers in a .dxpaint file.</p></div>
-      </section>
+      <!-- include:workspaces/pixel-art/components/paint-layers/paint-layers.html -->
+      <!-- include:workspaces/pixel-art/components/paint-tools/paint-colors.html -->
+    <!-- include:workspaces/pixel-art/components/paint-slicer/paint-slicer.html -->
+    <!-- include:workspaces/pixel-art/components/paint-project/paint-project.html -->
     </aside>
   </div>
-  <p class="ui-help paint-shortcuts">B Pen · E Eraser · G Bucket · I Eyedropper · L Line · R Rectangle · O Ellipse · S Select · V Move · C Slice · Ctrl/Cmd Z Undo · Delete Clear · Escape Deselect. Scroll the canvas area to pan.</p>
+  <p class="ui-help paint-shortcuts">B Pen · A Spray · E Eraser · G Bucket · I Eyedropper · L Line · R Rectangle · O Ellipse · S Select · V Move · C Slice · Ctrl/Cmd C Copy · Ctrl/Cmd V Paste · Ctrl/Cmd Z Undo · Delete Clear · Escape Deselect. Click without dragging to deselect; press Select again to return to Pen. Brush size controls spray diameter.</p>
 </section>
 <template id="paint-document-form">
   <form class="ui-stack" id="paint-document-settings">
@@ -89,5 +42,5 @@
   </form>
 </template>
 <template id="paint-replace-form">
-  <div class="ui-stack"><p>Save Artwork first if you want to keep a separate layered copy. Replacing the canvas can also be undone.</p><div class="ui-row"><button class="ui-button ui-button--primary" id="paint-replace-confirm" type="button">Replace Canvas</button><button class="ui-button" type="button" data-modal-dismiss>Cancel</button></div></div>
+  <div class="ui-stack"><p>Save to Project or download a layered copy first to keep your work. Replacing the canvas can also be undone.</p><div class="ui-row"><button class="ui-button ui-button--primary" id="paint-replace-confirm" type="button">Replace Canvas</button><button class="ui-button" type="button" data-modal-dismiss>Cancel</button></div></div>
 </template>

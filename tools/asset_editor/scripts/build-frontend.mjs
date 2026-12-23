@@ -18,4 +18,17 @@ async function assemble(file, parents = []) {
   return parts.join("").trimEnd();
 }
 
-await writeFile(new URL("../dist/frontend/index.html", import.meta.url), `${await assemble("index.html")}\n`);
+const page = await assemble("index.html");
+
+// Only selected Lucide SVGs are shipped, with their license. No browser icon runtime.
+const iconRoot = new URL("../node_modules/lucide-static/", import.meta.url);
+const names = JSON.parse(await readFile(new URL("./icon-names.json", import.meta.url), "utf8"));
+const license = await readFile(new URL("LICENSE", iconRoot), "utf8");
+const symbols = await Promise.all(names.map(async name => {
+  const svg = await readFile(new URL(`icons/${name}.svg`, iconRoot), "utf8");
+  const body = /<svg\b[^>]*>([\s\S]*?)<\/svg>/.exec(svg)?.[1];
+  if (!body) throw new Error(`Invalid icon: ${name}`);
+  return `<symbol id="${name}" viewBox="0 0 24 24">${body}</symbol>`;
+}));
+const sprite = `<!-- ${license} -->\n<svg xmlns="http://www.w3.org/2000/svg" class="ui-icon-sprite" width="0" height="0" aria-hidden="true">${symbols.join("")}</svg>`;
+await writeFile(new URL("../dist/frontend/index.html", import.meta.url), `${page.replace("</body>", `${sprite}\n</body>`)}\n`);

@@ -1,0 +1,13 @@
+@mixin tone {
+  --tone-text: var(--studio-muted);
+  --tone-surface: var(--studio-control);
+  --tone-border: var(--studio-border);
+  color: var(--tone-text);
+  background: var(--tone-surface);
+  border: 1px solid var(--tone-border);
+
+  &[data-tone="success"] { --tone-text: var(--studio-success); --tone-surface: var(--studio-success-surface); --tone-border: var(--studio-success-border); }
+  &[data-tone="warning"] { --tone-text: var(--studio-warning); --tone-surface: var(--studio-warning-surface); --tone-border: var(--studio-warning-border); }
+  &[data-tone="danger"] { --tone-text: var(--studio-danger); --tone-surface: var(--studio-danger-surface); --tone-border: var(--studio-danger-border); }
+  &[data-tone="info"] { --tone-text: var(--studio-info); --tone-surface: var(--studio-info-surface); --tone-border: var(--studio-info-border); }
+}

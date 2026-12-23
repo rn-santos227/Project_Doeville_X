@@ -29,7 +29,7 @@ editImage.after(animateImage);
 animateImage.onclick = () => { if (selectedId) openAnimation(selectedId); };
 function openAnimation(id: string, cell?: {width: number; height: number}) {
   if (!loaded) return;
-  animation ??= mountAnimation();
+  animation ??= mountAnimation(editAnimationFrame);
   animation.setProject(loaded, id, cell);
   navigate("animation");
 }
@@ -402,6 +402,13 @@ function openImportLink() {
 }
 
 window.addEventListener("hashchange", openImportLink);
+async function editAnimationFrame(id: string, frame: { x: number; y: number; w: number; h: number }, number: number) {
+  const revision = loaded?.revision;
+  const controller = await ensurePaint();
+  if (!loaded || revision !== loaded.revision || currentView !== "animation") return;
+  await controller.openFrame(id, { x: frame.x, y: frame.y, width: frame.w, height: frame.h }, number);
+}
+
 async function ensurePaint() {
   paintLoading ??= import("./workspaces/pixel-art/pixel-art.js").then(async module => {
     paint = module.mountPaintWorkspace({ onAnimate: openAnimation, onSaved(data, id) {
@@ -425,7 +432,7 @@ editImage.addEventListener("click", () => {
 startNavigation(view => {
   currentView = view;
   if (view === "animation") {
-    animation ??= mountAnimation();
+    animation ??= mountAnimation(editAnimationFrame);
     if (loaded) animation.setProject(loaded);
   } else animation?.stop();
   if (view === "assets") renderPreview();

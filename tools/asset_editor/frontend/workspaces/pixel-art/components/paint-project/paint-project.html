@@ -1,0 +1,16 @@
+<section class="ui-card" aria-labelledby="paint-project-title">
+  <div class="ui-card-header"><h2 id="paint-project-title">Project Images</h2><button class="ui-button" type="button" id="paint-project-open">Edit Project Image</button></div>
+  <div class="ui-card-body ui-stack"><label class="ui-field"><span class="sr-only">Project image</span><select class="ui-control ui-select" id="paint-project-image" aria-label="Project image"></select></label><p class="ui-help">Open a texture or tileset with its saved layers. Save to Project makes it available to the next Play build.</p></div>
+</section>
+<template id="paint-publish-form">
+  <form class="ui-stack" id="paint-publish-settings">
+    <p class="ui-help">Active project: <strong id="paint-publish-project"></strong></p>
+    <label class="ui-field"><span class="ui-label">Save mode</span><select class="ui-control ui-select" id="paint-publish-mode"><option value="create">New Asset</option><option value="update">Update Open Asset</option></select></label>
+    <label class="ui-field"><span class="ui-label">Asset ID</span><input class="ui-control" id="paint-publish-id" maxlength="64" pattern="[a-z0-9][a-z0-9._\-]{0,63}" required spellcheck="false"><span class="ui-help">Lowercase letters, digits, dots, underscores, and hyphens.</span></label>
+    <label class="ui-field"><span class="ui-label">Asset type</span><select class="ui-control ui-select" id="paint-publish-kind"><option value="texture">Texture / Sprite</option><option value="tileset">Tileset</option></select></label>
+    <div class="paint-pair" id="paint-publish-grid" hidden><label class="ui-field"><span class="ui-label">Tile width</span><input class="ui-control" id="paint-publish-cell-width" type="number" min="1" max="2048" value="16" required></label><label class="ui-field"><span class="ui-label">Tile height</span><input class="ui-control" id="paint-publish-cell-height" type="number" min="1" max="2048" value="16" required></label></div>
+    <p class="ui-help" id="paint-publish-destination"></p>
+    <p class="ui-alert" id="paint-publish-error" data-tone="danger" role="alert" hidden></p>
+    <div class="ui-row"><button class="ui-button ui-button--primary" id="paint-publish-submit" type="submit">Save to Project</button><button class="ui-button" type="button" data-modal-dismiss>Cancel</button></div>
+  </form>
+</template>

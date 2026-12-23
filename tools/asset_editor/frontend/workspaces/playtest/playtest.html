@@ -1,0 +1,15 @@
+<section class="workspace" id="view-playtest" aria-labelledby="playtest-title" hidden>
+<header class="workspace-heading playtest-heading">
+  <div><h1 id="playtest-title">Playtest</h1><p>Build and run the active project in Doeville X.</p></div>
+  <div class="play-actions" aria-label="Restart options">
+    <button class="ui-button" type="button" data-action="restart" disabled>Restart</button>
+    <button class="ui-button" type="button" data-action="clean" disabled>Clean Playtest</button>
+  </div>
+</header>
+<section class="console ui-card" aria-labelledby="console-title">
+  <div class="ui-card-header"><h2 id="console-title">Playtest output</h2><span class="console-mode">Native runtime</span></div>
+  <p id="playtest-message" class="playtest-message" role="status">Waiting for the studio.</p>
+  <pre class="log" id="playtest-log" tabindex="0" aria-label="Build and engine output"></pre>
+  <p class="runtime-path" id="runtime-path" hidden></p>
+</section>
+</section>

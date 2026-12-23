@@ -1,5 +1,6 @@
 import type { Asset, AssetType, PlaytestAction, PlaytestStatus, ProjectFolders, StudioProject } from "../shared/contracts.js";
 import { createButton } from "./components/ui-button/ui-button.component.js";
+import { setButtonIcon } from "./components/ui-icon/ui-icon.component.js";
 import { createModal } from "./components/ui-modal/ui-modal.component.js";
 import { navigate, startNavigation } from "./composables/use-navigation.js";
 import { isActivePlaytest, usePlaytest } from "./composables/use-playtest.js";
@@ -19,6 +20,7 @@ const refresh = byId<HTMLButtonElement>("refresh");
 const preview = byId("preview-stage");
 const footer = byId("preview-footer");
 const details = byId<HTMLDListElement>("asset-details");
+const editImage = setButtonIcon(byId<HTMLButtonElement>("library-edit-image"), "pencil-line", "Edit in Paint");
 const errorBox = byId("request-error");
 const log = byId<HTMLPreElement>("playtest-log");
 const controls = document.querySelectorAll<HTMLButtonElement>("[data-action]");
@@ -239,6 +241,7 @@ function pair(term: string, value: string) {
 
 function renderPreview() {
   const asset = loaded?.project.assets.find(entry => entry.id === selectedId);
+  editImage.hidden = !asset?.available || (asset.type !== "texture" && asset.type !== "tileset");
   selectedAsset = asset;
   details.replaceChildren();
   preview.replaceChildren();
@@ -385,6 +388,26 @@ function openImportLink() {
 }
 
 window.addEventListener("hashchange", openImportLink);
+async function ensurePaint() {
+  paintLoading ??= import("./workspaces/pixel-art/pixel-art.js").then(async module => {
+    paint = module.mountPaintWorkspace({ onSaved(data, id) {
+      renderProject(data);
+      selectedId = id; renderLibrary();
+      if (currentView === "assets") renderPreview();
+    } });
+    if (loaded) await paint.setProject(loaded);
+  }).catch(error => { paintLoading = undefined; throw error; });
+  await paintLoading;
+  return paint!;
+}
+editImage.addEventListener("click", () => {
+  const id = selectedId, revision = loaded?.revision;
+  if (!id || openingProject) return;
+  navigate("pixel-art");
+  void ensurePaint().then(controller => {
+    if (loaded?.revision === revision) return controller.openAsset(id);
+  }).catch(showError);
+});
 startNavigation(view => {
   currentView = view;
   if (view === "assets") renderPreview();
@@ -396,10 +419,7 @@ startNavigation(view => {
     });
   }
   if (view === "pixel-art") {
-    paintLoading ??= import("./workspaces/pixel-art/pixel-art.js").then(module => {
-      paint = module.mountPaintWorkspace();
-      if (loaded) void paint.setProject(loaded);
-    }).catch(error => { paintLoading = undefined; showError(error); });
+    void ensurePaint().catch(showError);
   }
 });
 openImportLink();

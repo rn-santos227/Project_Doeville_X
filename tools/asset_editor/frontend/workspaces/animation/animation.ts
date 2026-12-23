@@ -15,7 +15,7 @@ import { assetMediaUrl } from "../../services/studio-api.js";
 import { exportLua, frameAt, limit, sliceSheet, type Frame } from "./clip.js";
 import { checkTexture, decodeAnimation, draftKey, type AnimationDocument } from "./document.js";
 
-export function mountAnimation() {
+export function mountAnimation(editFrame: (id: string, frame: Frame, number: number) => Promise<void>) {
   const get = <T extends HTMLElement = HTMLElement>(id: string) =>
     document.getElementById("anim-" + id) as T;
   const input = (id: string) => get<HTMLInputElement>(id);
@@ -187,10 +187,27 @@ export function mountAnimation() {
     } catch (error) { get("hint").textContent = (error as Error).message; }
   };
 
+  let openingFrame = false;
+  button("edit-frame").onclick = async () => {
+    const pose = exposure(layers[active]!, index);
+    if (!pose || openingFrame || !ready) return;
+    stop();
+    openingFrame = true;
+    button("edit-frame").disabled = true;
+    get("error").textContent = "";
+    try {
+      serialize();
+      saveDraft(true);
+      await editFrame(source.value, pose, index + 1);
+    } catch (error) { get("error").textContent = (error as Error).message; }
+    finally { openingFrame = false; preview(); }
+  };
+
   function preview() {
     const layer = layers[active]!;
     const key = layer.keys[index];
     const span = tweenAt(layer, index);
+    button("edit-frame").disabled = openingFrame || !ready || !exposure(layer, index);
     const inside = !!span && span.start < index && index < span.end;
     syncTransform(exposure(layer, index), !timer && layer.visible && !!key && !inside);
     endFrame.min = String(index + 2);

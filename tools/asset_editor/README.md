@@ -56,19 +56,28 @@ The library previews project sources. Playtests use staged files, so test saves 
 
 ## Paint sprites and tiles
 
-Open **Pixel Art** for the canvas. The editor uses native browser APIs and adds no dependencies.
+Open **Pixel Art** for the canvas. Rendering and painting use native browser APIs. The build selects a small set of Lucide icons from the development-only `lucide-static` package; no icon runtime or remote requests are needed. Icon buttons have accessible names and tooltips.
 
 - Draw with Pen, Eraser, Bucket, Pick Color, Line, Rectangle, and Ellipse. Use the color palette, hex input, opacity, brush size, and filled-shape option. Alt-click samples the visible artwork.
-- Add, duplicate, name, reorder, hide, and adjust opacity on layers. Painting and fill affect the active layer; PNG export combines visible layers.
+- The layer library shows thumbnails, a name filter, visibility, locks, and opacity. Add, duplicate, rename, drag to reorder, or merge down. Painting and fill affect the active unlocked layer; PNG export combines visible layers.
 - Select an area to constrain painting. Move repositions its pixels within the active layer. Clear, flip, and crop work on the selection, or on the full canvas when applicable. Resize preserves pixel size with a top-left anchor.
+- Copy Selected Pixels (Ctrl/Cmd C) keeps the active layer's selected pixels in the studio clipboard. Paste (Ctrl/Cmd V) creates a layer with their transparency and opacity, then switches to Move. The clipboard lasts for this page session. Each paste is one undoable change.
+- Spray (A) scatters the chosen color within the brush diameter, continuing while the pointer is held down. It respects selections, layer locks, and color opacity; one complete stroke is one undoable change. Escape cancels an unfinished stroke.
+- To deselect, click the canvas without dragging, press Escape, use Deselect, or press the active Select tool again to return to Pen. A deliberate drag within one enlarged pixel can still select that single pixel.
 - Choose **Slice**, set the cell dimensions, and click the sheet. Export that cell as PNG, or extract it into a layered canvas. Edge cells are clipped to the image. No animation data is created.
-- **Open Image** copies a registered project texture or tileset into the canvas. **Open File** accepts PNG and layered `.dxpaint` files. Project source files are preserved.
-- **Save Artwork** downloads a `.dxpaint` file with editable layers. **Export PNG** downloads the visible composite for the existing asset importer. Exported files are not automatically registered or written over project assets.
+- In **Asset Library**, select a texture or tileset and use **Edit in Paint**. Its saved layers reopen automatically; existing PNGs open as one layer. **Open PNG or Artwork** accepts local PNG and layered `.dxpaint` files.
+- **Save to Project** (or Ctrl/Cmd S) registers a new texture/tileset, or updates the open asset while keeping its ID and references. The studio saves a PNG and layered `.dxpaint` pair under `artwork/studio/`, then commits the registry through the existing Python asset pipeline. Earlier managed versions are removed after a successful save. Original unmanaged image files are preserved. New tilesets require image dimensions divisible by their tile dimensions.
+- Saves reject stale project versions, newer artwork versions, external source changes, and invalid images. Save while a staged playtest runs, then stop and use **Play** to rebuild with the saved graphics. Builds and project switching wait for an in-progress save. New IDs can be referenced by sprites or scenes; saving alone does not place a new sprite in a scene.
+- **Download Layered Artwork** saves a portable `.dxpaint` copy; **Export PNG** downloads the visible composite. These downloads do not change the registry. The grid icon toggles pixel lines; zoom buttons and +/− shortcuts step through magnifications, with Fit available beside them.
 
 One working draft per project saves to this browser's local database after edits; palette additions also stay in this browser. Reuse the same address and port (for example, `npm start -- --port 56313`) to restore drafts between studio sessions. Save Artwork provides a portable file independent of browser storage. Storage failures appear beside the canvas; keep a file copy of important work. Drafts exclude undo history and the temporary selection.
 
 Canvas limits are 2048 pixels per side, 16 layers, and 2,097,152 pixels across all layers. Undo keeps up to 40 changes within a 32 MiB snapshot budget. Shortcuts are listed below the canvas. Cancel an unfinished stroke with Escape; use Ctrl/Cmd Z to undo and Ctrl/Cmd Shift Z to redo.
 
+The paint workspace composes panel modules under `frontend/workspaces/pixel-art/components/`: tools/colors, layers, slicer, file operations, and project saves. Each panel owns its HTML, SCSS, and behavior. `paint-model.ts` owns bitmap operations, file validation, and history; `paint-drafts.ts` owns local persistence. `server/services/paint.ts` and `scripts/save-paint.py` handle project saves.
+
 ## Run the studio checks
 
-Run `npm test` after `npm run build`. The catalog check opens the starter and verifies image preview and ranged audio. Set `DOEVILLE_STUDIO_TEST_ENGINE` to a built launcher to also exercise the native lifecycle with SDL's dummy video and audio drivers. The check uses a temporary copy of the starter to verify that a failed rebuild preserves the previous playable build.
+Run `npm test` after `npm run build`. Checks cover bitmap operations, layered files, project saves, version conflicts, and project browsing. Set `DOEVILLE_STUDIO_TEST_ENGINE` to a built launcher to also verify that saved artwork reaches native playtests and that a failed rebuild preserves the previous playable build. These checks use temporary project copies and run sequentially to avoid competing native build processes on Windows.
+
+Icons: [Lucide](https://lucide.dev), ISC license. The build includes the complete copyright and permission notice in the bundled sprite. See `node_modules/lucide-static/LICENSE` for the package notice.

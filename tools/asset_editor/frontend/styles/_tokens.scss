@@ -1,0 +1,42 @@
+$background: #101415;
+$panel: #181d1e;
+$inset: #121617;
+$border: #303a3c;
+$text: #eef2ed;
+$muted: #a7b1ad;
+$accent: #b7ed9c;
+$mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+
+:root {
+  --studio-background: #{$background};
+  --studio-panel: #{$panel};
+  --studio-inset: #{$inset};
+  --studio-border: #{$border};
+  --studio-text: #{$text};
+  --studio-muted: #{$muted};
+  --studio-accent: #{$accent};
+  --studio-mono: #{$mono};
+  --studio-control: #232a2b;
+  --studio-control-hover: #303a38;
+  --studio-accent-hover: #cbffb3;
+  --studio-on-accent: #122617;
+  --studio-danger: #ffd6ca;
+  --studio-danger-surface: #382522;
+  --studio-danger-border: #895749;
+  --studio-warning: #f4d9a6;
+  --studio-warning-surface: #342c1e;
+  --studio-warning-border: #6b5433;
+  --studio-success: #c6eeb8;
+  --studio-success-surface: #223225;
+  --studio-success-border: #486445;
+  --studio-info: #c4ddf9;
+  --studio-info-surface: #202e3a;
+  --studio-info-border: #425d75;
+  --ui-radius: 6px;
+  --ui-card-radius: 9px;
+  --ui-control-height: 36px;
+  --ui-space-1: 4px;
+  --ui-space-2: 8px;
+  --ui-space-3: 12px;
+  --ui-space-4: 16px;
+}

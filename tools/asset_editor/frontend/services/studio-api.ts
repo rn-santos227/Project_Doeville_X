@@ -31,6 +31,11 @@ export function assetMediaUrl(id: string, revision: number) {
   return `/api/media/${encodeURIComponent(id)}?project=${revision}`;
 }
 
+export interface PaintUpload { id: string; mode: "create" | "update"; kind: "texture" | "tileset"; expectedHash?: string; expectedSource?: string; tileSize?: [number, number]; png: string; artwork: string; }
+export function savePaintArtwork(payload: PaintUpload, revision: number) {
+  return request<StudioProject>("/api/paint/save", { method: "POST", headers: { "Content-Type": "application/json", "X-Studio-Project": String(revision) }, body: JSON.stringify(payload) });
+}
+
 export function getPlaytestStatus() {
   return request<PlaytestStatus>("/api/playtest");
 }

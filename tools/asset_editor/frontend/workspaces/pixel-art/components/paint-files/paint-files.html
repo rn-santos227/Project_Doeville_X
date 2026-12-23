@@ -1,0 +1,13 @@
+<div class="ui-card paint-document">
+    <label class="ui-field"><span class="sr-only">Artwork name</span><input id="paint-name" class="ui-control" value="Untitled" maxlength="100" aria-label="Artwork name"></label>
+    <div class="ui-row" aria-label="Artwork files">
+      <button class="ui-button" type="button" id="paint-new">New</button>
+      <button class="ui-button" type="button" id="paint-resize">Resize</button>
+      <button class="ui-button" type="button" id="paint-open">Open File</button>
+      <input id="paint-file" type="file" accept="image/png,.dxpaint,application/json" hidden>
+      <button class="ui-button" type="button" id="paint-save">Save Artwork</button>
+      <button class="ui-button ui-button--primary" type="button" id="paint-export">Export PNG</button>
+      <button class="ui-button ui-button--primary" type="button" id="paint-publish">Save to Project</button>
+    </div>
+  </div>
+<div class="paint-project-meta"><span id="paint-target">New artwork</span><span id="paint-project-status" role="status"></span></div>

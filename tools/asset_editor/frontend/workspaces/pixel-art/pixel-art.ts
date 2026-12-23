@@ -1,3 +1,7 @@
+import { navigate } from "../../composables/use-navigation.js";
+import { readProjectArtwork } from "./components/paint-project/paint-project.js";
+import { extractFrame } from "./components/paint-frame/frame-model.js";
+import { mountFrameControls, saveFrame, type FrameSource } from "./components/paint-frame/paint-frame.js";
 import type { StudioProject } from "../../../shared/contracts.js";
 import { createModal } from "../../components/ui-modal/ui-modal.component.js";
 import { readPaintDraft, writePaintDraft } from "../../services/paint-drafts.js";
@@ -38,7 +42,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
   const help = mountPaintHelp();
   const replace = createModal({ id: "paint-replace", title: "Replace Canvas?", content: el<HTMLTemplateElement>("replace-form") });
   const form = document.getElementById("paint-document-settings") as HTMLFormElement;
-  const history = new PaintHistory();
+  let history = new PaintHistory();
   let art = newArtwork(), tool: Tool = "pen", zoom = 8;
   let selection: Box | undefined, slice: Box | undefined;
   let project: StudioProject | undefined, projectKey = "", epoch = 0, fileRequest = 0;
@@ -49,6 +53,74 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
   let transform: ReturnType<typeof mountPaintTransform> | undefined;
   let paths: ReturnType<typeof mountPaintPaths> | undefined;
   let gesture: { id: number; tool: Tool; before: Artwork; start: [number, number]; last: [number, number]; clientStart: [number, number]; dragged: boolean; selection?: Box; selectionMode: SelectionMode; lasso?: Point[]; color: Color; size: number; filled: boolean } | undefined;
+  let session: (FrameSource & { restore: () => void }) | undefined;
+  const frameControls = mountFrameControls(() => attempt(() => void applyFrame()), () => {
+    if (!session || gesture || !ready) return;
+    if (history.canUndo && !confirm("Discard the edits to this frame?")) return;
+    finishFrame();
+    navigate("animation");
+  });
+
+  function finishFrame() {
+    if (!session) return;
+    paths?.cancel();
+    transform?.cancel();
+    session.restore();
+    session = undefined;
+    input("layer-name").disabled = input("opacity").disabled = false;
+    if (project) projectPanel.setProject(project);
+    renderAll();
+    error();
+  }
+
+  async function openFrame(id: string, box: Box, number: number) {
+    if (session) {
+      navigate("pixel-art");
+      error(new Error("Apply or cancel the current frame before opening another."));
+      return;
+    }
+    if (!ready || !project || gesture || transform?.pending || paths?.pending) {
+      throw new Error("Finish the current Pixel Art edit before opening a frame.");
+    }
+    const revision = project.revision;
+    const sheet = await readProjectArtwork(project, id);
+    const frame = extractFrame(sheet, box);
+    await queueSave();
+    if (dirty || project?.revision !== revision || !root.hidden || session) {
+      throw new Error("Could not switch safely. Check the Pixel Art draft and retry.");
+    }
+    const previous = { art, history, zoom, selection, slice, tool, draft: el("draft").textContent };
+    session = { sheet, box, number, revision, restore() {
+      ({ art, history, zoom, selection, slice, tool } = previous);
+      el("draft").textContent = previous.draft;
+    } };
+    ++fileRequest;
+    history = new PaintHistory();
+    selection = slice = undefined;
+    art = frame;
+    tool = "pen";
+    el("draft").textContent = "Frame edits are temporary until applied";
+    error();
+    renderAll();
+    navigate("pixel-art");
+    requestAnimationFrame(() => { if (session && !root.hidden) fit(); });
+  }
+
+  async function applyFrame() {
+    const current = session;
+    if (!current || !project || !ready) return;
+    ready = false;
+    root.inert = true;
+    try {
+      const data = await saveFrame(current, art, renderCanvas);
+      if (session !== current) return;
+      finishFrame();
+      options.onSaved(data, current.sheet.origin!.id);
+      navigate("animation");
+    } catch (cause) { error(cause); }
+    finally { ready = true; root.inert = false; }
+  }
+
   function error(value?: unknown) {
     el("error").hidden = value === undefined;
     el("error").textContent = value instanceof Error ? value.message : String(value ?? "");
@@ -75,6 +147,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     return saveQueue;
   }
   function scheduleSave() {
+    if (session) return;
     dirty = true;
     ++saveSequence;
     el("draft").textContent = "Saving draft…";
@@ -128,10 +201,11 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     apply: (before, next) => { art = next; commit(before); } });
   for (const [id, icon, label] of [["new", "file-plus-2", "New Canvas"], ["resize", "scaling", "Resize Canvas"], ["open", "folder-open", "Open PNG or Artwork"], ["save", "download", "Download Layered Artwork"], ["export", "image", "Export PNG"]]) setButtonIcon(button(id!), icon!, label!);
 
-  function renderCanvas(source = art) {
-    if (canvas.width !== source.width || canvas.height !== source.height) {
-      canvas.width = scratch.width = source.width;
-      canvas.height = scratch.height = source.height;
+  function renderCanvas(source = art, target = canvas) {
+    const ctx = target.getContext("2d")!;
+    if (target.width !== source.width || target.height !== source.height) {
+      target.width = scratch.width = source.width;
+      target.height = scratch.height = source.height;
     }
     if (scratch.width !== source.width || scratch.height !== source.height) { scratch.width = source.width; scratch.height = source.height; }
     ctx.clearRect(0, 0, source.width, source.height);
@@ -196,6 +270,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     if (pending) for (const id of ["undo", "redo", "deselect", "cut", "copy", "paste", "duplicate-selection", "clear", "crop", "flip-x", "flip-y", "selection-grow", "selection-shrink", "selection-border", "selection-smooth"]) button(id).disabled = true;
     el("info").textContent = `${art.width} × ${art.height} · ${tools.find(entry => entry[0] === tool)![1]}`;
     paths?.render(tool);
+    frameControls(session, pending);
   }
   function renderAll() {
     input("name").value = art.name;
@@ -433,7 +508,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     }
     if (event.ctrlKey || event.metaKey) {
       if (key === "z" || key === "y") { event.preventDefault(); undo(key === "y" || event.shiftKey); }
-      else if (key === "s") { event.preventDefault(); button("publish").click(); }
+      else if (key === "s") { event.preventDefault(); button(session ? "frame-apply" : "publish").click(); }
       else if (key === "i" && event.shiftKey && !event.altKey) { event.preventDefault(); button("invert-selection").click(); }
       else if (key === "c" && selection) { event.preventDefault(); button("copy").click(); }
       else if (key === "x" && selection) { event.preventDefault(); button("cut").click(); }
@@ -456,13 +531,18 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
   renderAll();
 
   return {
-    openAsset: projectPanel.openAsset,
+    openFrame,
+    openAsset(id: string) {
+      if (session) return error(new Error("Apply or cancel the current frame first."));
+      return projectPanel.openAsset(id);
+    },
     async setProject(next: StudioProject) {
       if (projectKey !== next.project.root) paths?.cancel();
       if (projectKey !== next.project.root) transform?.cancel();
+      if (session && projectKey !== next.project.root) finishFrame();
       project = next;
       projectPanel.setProject(next);
-      if (projectKey === next.project.root) return;
+      if (projectKey === next.project.root) { if (session) renderControls(); return; }
       canvasPan.reset();
       endGesture(true);
       void queueSave();

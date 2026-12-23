@@ -44,6 +44,8 @@ let openingProject = false;
 let browsing = false;
 let folders: ProjectFolders | undefined;
 let gallery: Promise<void> | undefined;
+let paint: ReturnType<typeof import("./workspaces/pixel-art/pixel-art.js").mountPaintWorkspace> | undefined;
+let paintLoading: Promise<void> | undefined;
 const playtest = usePlaytest({ onStatus: renderStatus, onError: showError, onPendingChange: updateControls });
 
 function text(id: string, value: string) {
@@ -82,6 +84,7 @@ async function loadProject() {
 function renderProject(next: StudioProject) {
   const changed = next.revision !== loaded?.revision;
   loaded = next;
+  void paint?.setProject(next);
   const { project, engine, manifest } = next;
   text("drawer-project", project.title);
   text("project-title", project.title);
@@ -391,6 +394,12 @@ startNavigation(view => {
       gallery = undefined;
       showError(error);
     });
+  }
+  if (view === "pixel-art") {
+    paintLoading ??= import("./workspaces/pixel-art/pixel-art.js").then(module => {
+      paint = module.mountPaintWorkspace();
+      if (loaded) void paint.setProject(loaded);
+    }).catch(error => { paintLoading = undefined; showError(error); });
   }
 });
 openImportLink();

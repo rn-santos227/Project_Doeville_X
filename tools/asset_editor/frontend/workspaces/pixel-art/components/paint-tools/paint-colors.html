@@ -1,0 +1,8 @@
+<section class="ui-card paint-colors" aria-labelledby="paint-colors-title">
+  <div class="ui-card-header"><h2 id="paint-colors-title">Color &amp; Swatches</h2><button class="ui-button ui-button--small" id="paint-add-color" type="button">Keep Color</button></div>
+  <div class="ui-card-body ui-stack">
+    <div class="paint-color-fields"><label class="ui-field"><span class="sr-only">Color</span><input id="paint-color" type="color" value="#b7ed9c" class="ui-control"></label><label class="ui-field"><span class="sr-only">Hex color</span><input id="paint-hex" class="ui-control" value="#b7ed9c" pattern="#[a-fA-F0-9]{6}" maxlength="7" aria-label="Hex color" spellcheck="false"></label></div>
+    <label class="ui-field"><span class="ui-label">Color opacity <output id="paint-alpha-value">100%</output></span><input id="paint-alpha" type="range" min="0" max="255" value="255"></label>
+    <div id="paint-palette" class="paint-palette" role="group" aria-label="Color palette"></div>
+  </div>
+</section>

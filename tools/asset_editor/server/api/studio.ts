@@ -1,4 +1,5 @@
 import { createReadStream } from "node:fs";
+import { projectClips, readClipUpload } from "../services/animations.js";
 import { readFile, realpath } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -170,6 +171,24 @@ export async function startStudio(options: StudioOptions) {
           json(response, 400, { error: failure.code === "ENOENT" ? "That path does not contain a project manifest." : failure.message });
         } finally {
           opening = false;
+        }
+        return;
+      }
+      if (pathname === "/api/animations" && (method === "GET" || method === "POST")) {
+        if (saving || opening || request.headers["x-studio-project"] !== String(revision)) {
+          json(response, 409, { error: "Project busy or changed. Refresh before retrying." });
+          return;
+        }
+        const writing = method === "POST";
+        if (writing) saving = true;
+        try {
+          const id = new URLSearchParams(query).get("asset") ?? "";
+          const edit = writing ? { clip: await readClipUpload(request), token: String(request.headers["x-clip-version"] ?? "") } : undefined;
+          json(response, 200, await projectClips(current.project, id, edit));
+        } catch (error) {
+          json(response, 400, { error: error instanceof Error ? error.message : "Could not access project clips." });
+        } finally {
+          if (writing) saving = false;
         }
         return;
       }

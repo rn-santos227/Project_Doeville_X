@@ -1,0 +1,74 @@
+import { createButton } from "../../../../components/ui-button/ui-button.component.js";
+import { setButtonIcon } from "../../../../components/ui-icon/ui-icon.component.js";
+import { button, el, input } from "../../paint-dom.js";
+import { checkSize, currentLayer, MAX_LAYERS, MAX_PIXELS, mergeLayerDown, newLayer } from "../../paint-model.js";
+import type { Artwork } from "../../paint-model.js";
+
+interface Options { artwork(): Artwork; edit(action: () => void): void; select(id: string): void; }
+export function mountPaintLayers({ artwork, edit, select }: Options) {
+  const list = el("layers");
+  let dragged: string | undefined;
+  function reorder(from: string, to: string) {
+    edit(() => {
+      const art = artwork(), start = art.layers.findIndex(layer => layer.id === from), end = art.layers.findIndex(layer => layer.id === to);
+      if (start >= 0 && end >= 0 && start !== end) { const [layer] = art.layers.splice(start, 1); art.layers.splice(end, 0, layer!); }
+    });
+  }
+  button("layer-add").addEventListener("click", () => edit(() => {
+    const art = artwork(); checkSize(art.width, art.height, art.layers.length + 1);
+    const layer = newLayer(art.width, art.height, `Layer ${art.layers.length + 1}`);
+    art.layers.splice(art.layers.findIndex(item => item.id === art.active) + 1, 0, layer); art.active = layer.id;
+  }));
+  button("layer-copy").addEventListener("click", () => edit(() => {
+    const art = artwork(); checkSize(art.width, art.height, art.layers.length + 1);
+    const source = currentLayer(art), layer = { ...source, id: crypto.randomUUID(), name: `${source.name.slice(0, 90)} copy`, pixels: source.pixels.slice() };
+    art.layers.splice(art.layers.indexOf(source) + 1, 0, layer); art.active = layer.id;
+  }));
+  button("layer-delete").addEventListener("click", () => edit(() => {
+    const art = artwork(); if (art.layers.length === 1 || currentLayer(art).locked) return;
+    const index = art.layers.findIndex(layer => layer.id === art.active); art.layers.splice(index, 1); art.active = art.layers[Math.max(0, index - 1)]!.id;
+  }));
+  for (const [id, delta] of [["layer-up", 1], ["layer-down", -1]] as const) button(id).addEventListener("click", () => {
+    const art = artwork(), index = art.layers.findIndex(layer => layer.id === art.active), next = art.layers[index + delta];
+    if (next) reorder(art.active, next.id);
+  });
+  button("layer-merge").addEventListener("click", () => edit(() => mergeLayerDown(artwork())));
+  input("layer-name").addEventListener("change", () => edit(() => { currentLayer(artwork()).name = input("layer-name").value.trim() || "Layer"; }));
+  input("opacity").addEventListener("input", () => { el("opacity-value").textContent = `${input("opacity").value}%`; });
+  input("opacity").addEventListener("change", () => edit(() => { currentLayer(artwork()).opacity = Number(input("opacity").value) / 100; }));
+  input("layer-filter").addEventListener("input", render);
+  for (const [id, icon, label] of [["layer-add", "plus", "New Layer"], ["layer-copy", "copy", "Duplicate Layer"], ["layer-delete", "trash-2", "Delete Layer"], ["layer-up", "arrow-up", "Move Layer Up"], ["layer-down", "arrow-down", "Move Layer Down"], ["layer-merge", "merge", "Merge Down"]]) setButtonIcon(button(id!), icon!, label!);
+  function render() {
+    const art = artwork(), active = currentLayer(art), query = input("layer-filter").value.toLowerCase();
+    list.replaceChildren(...[...art.layers].reverse().filter(layer => layer.name.toLowerCase().includes(query)).map(layer => {
+      const row = document.createElement("div"); row.className = "paint-layer-row"; row.draggable = true; row.dataset.active = String(layer.id === art.active);
+      row.addEventListener("dragstart", event => { dragged = layer.id; event.dataTransfer?.setData("text/plain", layer.id); if (event.dataTransfer) event.dataTransfer.effectAllowed = "move"; });
+      row.addEventListener("dragover", event => { if (dragged && dragged !== layer.id) { event.preventDefault(); row.classList.add("is-drop-target"); } });
+      row.addEventListener("dragleave", () => row.classList.remove("is-drop-target"));
+      row.addEventListener("dragend", () => { dragged = undefined; list.querySelectorAll(".is-drop-target").forEach(node => node.classList.remove("is-drop-target")); });
+      row.addEventListener("drop", event => { event.preventDefault(); if (dragged) reorder(dragged, layer.id); dragged = undefined; });
+      const visible = setButtonIcon(createButton({ variant: "quiet" }), layer.visible ? "eye" : "eye-off", `${layer.visible ? "Hide" : "Show"} ${layer.name}`);
+      visible.setAttribute("aria-pressed", String(layer.visible)); visible.addEventListener("click", () => edit(() => { layer.visible = !layer.visible; }));
+      const node = createButton({ variant: "quiet", className: "paint-layer-select" }); node.setAttribute("aria-pressed", String(layer.id === art.active));
+      const thumb = document.createElement("canvas"); thumb.width = thumb.height = 40; thumb.className = "paint-layer-thumb"; thumb.setAttribute("aria-hidden", "true");
+      const source = document.createElement("canvas"); source.width = art.width; source.height = art.height;
+      source.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(layer.pixels), art.width, art.height), 0, 0);
+      const drawing = thumb.getContext("2d")!, scale = Math.min(36 / art.width, 36 / art.height); drawing.imageSmoothingEnabled = false;
+      drawing.drawImage(source, (40 - art.width * scale) / 2, (40 - art.height * scale) / 2, art.width * scale, art.height * scale);
+      const label = document.createElement("span"); label.textContent = layer.name; node.append(thumb, label); node.addEventListener("click", () => select(layer.id));
+      const lock = setButtonIcon(createButton({ variant: "quiet" }), layer.locked ? "lock-keyhole" : "lock-keyhole-open", `${layer.locked ? "Unlock" : "Lock"} ${layer.name}`);
+      lock.setAttribute("aria-pressed", String(layer.locked)); lock.addEventListener("click", () => edit(() => { layer.locked = !layer.locked; }));
+      row.append(visible, node, lock); return row;
+    }));
+    if (!list.childElementCount) { const empty = document.createElement("p"); empty.className = "ui-help"; empty.textContent = "No matching layers."; list.append(empty); }
+    input("layer-name").value = active.name; input("opacity").value = String(Math.round(active.opacity * 100)); el("opacity-value").textContent = `${input("opacity").value}%`;
+    const index = art.layers.indexOf(active), below = art.layers[index - 1];
+    button("layer-up").disabled = index === art.layers.length - 1; button("layer-down").disabled = index === 0;
+    button("layer-delete").disabled = art.layers.length === 1 || active.locked;
+    button("layer-merge").disabled = !below || !active.visible || !below.visible || active.locked || below.locked;
+    const full = art.layers.length >= MAX_LAYERS || art.width * art.height * (art.layers.length + 1) > MAX_PIXELS;
+    button("layer-add").disabled = button("layer-copy").disabled = full;
+    el("layer-count").textContent = `${art.layers.length} / ${MAX_LAYERS}`;
+  }
+  return { render };
+}

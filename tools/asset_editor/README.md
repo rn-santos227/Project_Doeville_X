@@ -24,7 +24,7 @@ If the Windows exporter reports conflicting DLL paths, start the studio from the
 
 ## Workspaces and importing projects
 
-The dashboard shows the active project's manifest, engine, entry state, asset count, and recent projects from this studio session. Use the navigation drawer to switch between the dashboard, asset library, and playtest. The other drawer entries reserve space for the planned editors.
+The dashboard shows the active project's manifest, engine, entry state, asset count, and recent projects from this studio session. Use the navigation drawer to switch between the dashboard, asset library, Pixel Art, and playtest. The other drawer entries reserve space for the planned editors.
 
 Select **Import Project** from the dashboard or drawer to open the same dialog. Paste the full path to a project folder or its `project.json`, or use **Browse folders** to locate it. The studio validates the manifest using the project CLI and opens the project in place. Stop an active playtest before opening another project. You can switch back from **Recent projects** on the dashboard.
 
@@ -52,7 +52,22 @@ The root package keeps one dependency lockfile. `npm run build` builds both side
 - **Clean Playtest** opens the last successful build in a separate runtime with a fresh save directory. Use **Play** to pick up edits made since that build.
 - Build and engine output appear in the playtest panel. Playtest files live under `build/studio` and the studio removes its test session when it shuts down normally.
 
-The library is read-only during this milestone. Playtests use staged files, so test saves are separate from the project's source files.
+The library previews project sources. Playtests use staged files, so test saves are separate from the project's source files.
+
+## Paint sprites and tiles
+
+Open **Pixel Art** for the canvas. The editor uses native browser APIs and adds no dependencies.
+
+- Draw with Pen, Eraser, Bucket, Pick Color, Line, Rectangle, and Ellipse. Use the color palette, hex input, opacity, brush size, and filled-shape option. Alt-click samples the visible artwork.
+- Add, duplicate, name, reorder, hide, and adjust opacity on layers. Painting and fill affect the active layer; PNG export combines visible layers.
+- Select an area to constrain painting. Move repositions its pixels within the active layer. Clear, flip, and crop work on the selection, or on the full canvas when applicable. Resize preserves pixel size with a top-left anchor.
+- Choose **Slice**, set the cell dimensions, and click the sheet. Export that cell as PNG, or extract it into a layered canvas. Edge cells are clipped to the image. No animation data is created.
+- **Open Image** copies a registered project texture or tileset into the canvas. **Open File** accepts PNG and layered `.dxpaint` files. Project source files are preserved.
+- **Save Artwork** downloads a `.dxpaint` file with editable layers. **Export PNG** downloads the visible composite for the existing asset importer. Exported files are not automatically registered or written over project assets.
+
+One working draft per project saves to this browser's local database after edits; palette additions also stay in this browser. Reuse the same address and port (for example, `npm start -- --port 56313`) to restore drafts between studio sessions. Save Artwork provides a portable file independent of browser storage. Storage failures appear beside the canvas; keep a file copy of important work. Drafts exclude undo history and the temporary selection.
+
+Canvas limits are 2048 pixels per side, 16 layers, and 2,097,152 pixels across all layers. Undo keeps up to 40 changes within a 32 MiB snapshot budget. Shortcuts are listed below the canvas. Cancel an unfinished stroke with Escape; use Ctrl/Cmd Z to undo and Ctrl/Cmd Shift Z to redo.
 
 ## Run the studio checks
 

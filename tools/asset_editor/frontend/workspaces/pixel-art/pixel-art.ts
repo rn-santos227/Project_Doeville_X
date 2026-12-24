@@ -107,6 +107,7 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
   const projectPanel = mountPaintProject({ artwork: () => art, project: () => project, ready: () => ready && !gesture && !transform?.pending && !paths?.pending, png: () => canvasPNG(canvas), replace: offerReplacement, saved: options.onSaved,
     originChanged: origin => { art.origin = origin; history.refreshOrigin(origin); scheduleSave(); renderAll(); }, error });
   const selectionPanel = mountPaintSelection({ artwork: () => art, selection: () => selection, attempt, edit,
+    resized: box => { selection = box; slice = undefined; if (tool === "slice") tool = "select"; renderOverlay(); renderControls(); },
     pasted: box => { selection = box; slice = undefined; tool = "move"; } });
   const canvasPan = mountPaintPan({ viewport, stage: el("stage"), active: () => !root.hidden && !document.querySelector("dialog[open]"),
     enabled: () => ready && !gesture && !transform?.dragging, handSelected: () => tool === "hand" });
@@ -184,9 +185,9 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
     for (const node of el("tools").querySelectorAll<HTMLButtonElement>("button")) node.disabled = Boolean(transform?.pending) && node.dataset.paintTool !== "hand";
     for (const id of ["new", "resize", "open", "save", "export", "publish"]) button(id).disabled = pending;
     for (const id of ["clear", "flip-x", "flip-y"]) button(id).disabled = pending;
-    for (const id of ["name", "size", "filled", "tolerance", "contiguous"]) input(id).disabled = pending;
+    for (const id of ["name", "size", "filled", "tolerance", "contiguous", "selection-amount"]) input(id).disabled = pending;
     document.querySelector<HTMLElement>(".paint-inspector")!.inert = pending;
-    if (pending) for (const id of ["undo", "redo", "deselect", "cut", "copy", "paste", "duplicate-selection", "clear", "crop", "flip-x", "flip-y"]) button(id).disabled = true;
+    if (pending) for (const id of ["undo", "redo", "deselect", "cut", "copy", "paste", "duplicate-selection", "clear", "crop", "flip-x", "flip-y", "selection-grow", "selection-shrink"]) button(id).disabled = true;
     el("info").textContent = `${art.width} × ${art.height} · ${tools.find(entry => entry[0] === tool)![1]}`;
     paths?.render(tool);
   }

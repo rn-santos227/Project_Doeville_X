@@ -3,11 +3,10 @@ import { setButtonIcon } from "../../../../components/ui-icon/ui-icon.component.
 import { button, el, input } from "../../paint-dom.js";
 import type { Color } from "../../paint-model.js";
 
-export type Tool = "pen" | "spray" | "eraser" | "bucket" | "eyedropper" | "line" | "rectangle" | "ellipse" | "select" | "move" | "slice";
-export const tools: [Tool, string, string, string][] = [["pen", "Pen", "B", "pencil"], ["eraser", "Eraser", "E", "eraser"], ["bucket", "Bucket", "G", "paint-bucket"], ["eyedropper", "Pick Color", "I", "pipette"], ["line", "Line", "L", "minus"], ["rectangle", "Rectangle", "R", "square"], ["ellipse", "Ellipse", "O", "circle"], ["select", "Select", "S", "square-dashed"], ["move", "Move", "V", "move"], ["slice", "Slice", "C", "scissors"]];
+export type Tool = "pen" | "spray" | "eraser" | "bucket" | "eyedropper" | "line" | "rectangle" | "ellipse" | "select" | "move" | "slice" | "hand" | "wand" | "curve" | "polygon" | "lasso" | "polygon-lasso";
+export const tools: [Tool, string, string, string][] = [["pen", "Pen", "B", "pencil"], ["spray", "Spray", "A", "spray-can"], ["eraser", "Eraser", "E", "eraser"], ["bucket", "Bucket", "G", "paint-bucket"], ["eyedropper", "Pick Color", "I", "pipette"], ["line", "Line", "L", "minus"], ["curve", "Curve", "Q", "spline"], ["polygon", "Polygon", "P", "pentagon"], ["rectangle", "Rectangle", "R", "square"], ["ellipse", "Ellipse", "O", "circle"], ["select", "Select", "S", "square-dashed"], ["lasso", "Lasso", "F", "lasso"], ["polygon-lasso", "Polygonal Lasso", "K", "lasso-select"], ["wand", "Magic Wand", "W", "wand-sparkles"], ["move", "Move", "V", "move"], ["slice", "Slice", "C", "scissors"], ["hand", "Hand", "H", "hand"]];
 
 export function mountPaintTools(onTool: (tool: Tool) => void) {
-  if (!tools.some(entry => entry[0] === "spray")) tools.splice(1, 0, ["spray", "Spray", "A", "spray-can"]);
   const palette = ["#101415", "#ffffff", "#b7ed9c", "#638b5a", "#ffd6a5", "#e67575", "#9f456a", "#654567", "#7ccbe8", "#4778ad", "#363c7d", "#d8b3ef", "#f2d56b", "#ba854f", "#78634c", "#a7b1ad"];
   try {
     const saved: unknown = JSON.parse(localStorage.getItem("doeville-paint-palette") ?? "null");
@@ -47,6 +46,11 @@ export function mountPaintTools(onTool: (tool: Tool) => void) {
   return {
     setColor,
     color(): Color { const hex = input("color").value; return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16), Number(input("alpha").value)]; },
-    render(tool: Tool) { for (const node of el("tools").querySelectorAll<HTMLButtonElement>("button")) node.setAttribute("aria-pressed", String(node.dataset.paintTool === tool)); },
+    render(tool: Tool) {
+      for (const node of el("tools").querySelectorAll<HTMLButtonElement>("button")) node.setAttribute("aria-pressed", String(node.dataset.paintTool === tool));
+      el("wand-options").hidden = tool !== "wand";
+      input("size").parentElement!.hidden = ["wand", "select", "lasso", "polygon-lasso", "move", "slice", "hand", "eyedropper"].includes(tool);
+      el<HTMLSelectElement>("filled").parentElement!.hidden = !["rectangle", "ellipse", "polygon"].includes(tool);
+    },
   };
 }

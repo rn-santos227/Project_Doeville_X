@@ -1,3 +1,7 @@
 .paint-selection-actions { padding: 8px 10px; border-top: 1px solid var(--studio-border); }
 #paint-selection-info { flex: 1 1 180px; }
 #paint-selection-info:empty { display: none; }
+.paint-selection-size, .paint-selection-size label { display: inline-flex; align-items: center; gap: 6px; }
+.paint-selection-size { padding-inline: 6px; border-inline: 1px solid var(--studio-border); }
+.paint-selection-size label { color: var(--studio-muted); font-size: 12px; }
+.paint-selection-size input { width: 62px; min-height: 30px; padding: 3px 6px; }

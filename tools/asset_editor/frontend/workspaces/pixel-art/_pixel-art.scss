@@ -4,6 +4,10 @@
 @use "components/paint-slicer/paint-slicer";
 @use "components/paint-project/paint-project";
 @use "components/paint-selection/paint-selection";
+@use "components/paint-help/paint-help";
+@use "components/paint-paths/paint-paths";
+@use "components/paint-viewport/paint-viewport";
+@use "components/paint-transform/paint-transform";
 .paint {
   .ui-card-header h2 { font-size: 13px; }
   .ui-card-body { padding: 12px; }
@@ -15,29 +19,27 @@
   [aria-pressed="true"] { border-color: var(--studio-accent); color: var(--studio-accent); background: #28362b; }
 }
 .paint-layout { display: grid; grid-template-columns: 88px minmax(0, 1fr) 270px; gap: 12px; align-items: start; }
-.paint-inspector { gap: 12px; min-width: 0; max-height: calc(100vh - 220px); overflow: auto; scrollbar-width: thin; position: sticky; top: 12px; }
+.paint-inspector { gap: 12px; min-width: 0; max-height: calc(100vh - 220px); overflow-y: auto; overflow-x: hidden; padding-inline: 4px; scrollbar-gutter: stable both-edges; scrollbar-width: thin; position: sticky; top: 12px; }
+.paint-inspector :is(.ui-card-header, .ui-card-body, .paint-layer-properties) { padding-inline: 12px; }
 .paint-main { min-width: 0; overflow: hidden; }
 .paint-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 10px; border-bottom: 1px solid var(--studio-border); }
 .paint-zoom { display: flex; gap: 6px; align-items: center; color: var(--studio-muted); font-size: 12px; }
 .paint-zoom select { width: 95px; }
 .paint-toolbar .ui-button { --button-height: 32px; min-height: 32px; height: 32px; }
 .paint-toolbar .ui-select { min-height: 32px; height: 32px; padding-block: 4px; }
-.paint-viewport { height: clamp(320px, 59vh, 720px); overflow: auto; padding: 24px; background: #0b0f10; overscroll-behavior: contain; }
 .paint-surface { position: relative; width: max-content; box-shadow: 0 0 0 1px #77817b; background: repeating-conic-gradient(#303738 0% 25%, #242a2b 0% 50%) 0 0 / 16px 16px; }
 .paint-surface canvas { display: block; image-rendering: pixelated; touch-action: none; cursor: crosshair; }
 .paint-surface svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .paint-status { display: flex; flex-wrap: wrap; gap: 5px 12px; padding: 8px 12px; color: var(--studio-muted); font: 11px/1.5 var(--studio-mono); border-top: 1px solid var(--studio-border); }
 #paint-draft { margin-left: auto; }
 .paint-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.paint-shortcuts { margin-top: 12px; }
 
 @media (max-width: 1050px) {
   .paint-layout { grid-template-columns: 88px minmax(0, 1fr); }
-  .paint-inspector { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: start; max-height: none; overflow: visible; position: static; }
+  .paint-inspector { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: start; max-height: none; overflow: visible; scrollbar-gutter: auto; padding-inline: 0; position: static; }
 }
 @media (max-width: 650px) {
   .paint-layout { grid-template-columns: minmax(0, 1fr); }
   .paint-inspector { grid-template-columns: minmax(0, 1fr); }
   .paint-tools .paint-tool-grid { grid-template-columns: repeat(5, 1fr); }
-  .paint-viewport { padding: 12px; height: 420px; }
 }

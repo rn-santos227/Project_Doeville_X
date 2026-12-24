@@ -1,9 +1,41 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contains, currentLayer, newArtwork } from "../dist/frontend/workspaces/pixel-art/paint-model.js";
-import { sizeSelection } from "../dist/frontend/workspaces/pixel-art/components/paint-selection/selection-size.js";
+import { cloneArtwork, contains, currentLayer, newArtwork, PaintHistory } from "../dist/frontend/workspaces/pixel-art/paint-model.js";
+import { borderSelection, sizeSelection } from "../dist/frontend/workspaces/pixel-art/components/paint-selection/selection-size.js";
 import { combineSelection, selectionFromMask } from "../dist/frontend/workspaces/pixel-art/components/paint-selection/selection-geometry.js";
 import { copySelection, cutSelection } from "../dist/frontend/workspaces/pixel-art/components/paint-selection/selection-model.js";
+
+test("border width selects an inner rim, handles canvas edges and retains thin areas", () => {
+  const box = { x: 2, y: 2, width: 5, height: 5 }, border = borderSelection(box, 10, 10, 1);
+  assert.equal(border.mask.reduce((sum, value) => sum + value, 0), 16);
+  assert.equal(contains(border, 2, 2), true); assert.equal(contains(border, 3, 3), false);
+  const thick = borderSelection(box, 10, 10, 2);
+  assert.equal(thick.mask.reduce((sum, value) => sum + value, 0), 24); assert.equal(contains(thick, 4, 4), false);
+  assert.deepEqual(borderSelection(box, 10, 10, 3), box);
+  const full = { x: 0, y: 0, width: 10, height: 10 }, edge = borderSelection(full, 10, 10, 1);
+  assert.equal(edge.mask.reduce((sum, value) => sum + value, 0), 36);
+  assert.equal(borderSelection(box, 10, 10, 0), undefined); assert.equal(borderSelection(undefined, 10, 10, 1), undefined);
+  assert.throws(() => borderSelection(box, 10, 10, -1));
+});
+test("border follows separate islands and hole boundaries without selecting holes or connecting gaps", () => {
+  const ring = combineSelection({ x: 2, y: 2, width: 11, height: 11 }, { x: 6, y: 6, width: 3, height: 3 }, "subtract");
+  const original = combineSelection(ring, { x: 16, y: 2, width: 3, height: 3 }, "add"), source = original.mask.slice();
+  const border = borderSelection(original, 22, 17, 1);
+  assert.equal(contains(border, 2, 2), true); assert.equal(contains(border, 5, 7), true);
+  assert.equal(contains(border, 7, 7), false); assert.equal(contains(border, 4, 4), false);
+  assert.equal(contains(border, 16, 2), true); assert.equal(contains(border, 17, 3), false); assert.equal(contains(border, 14, 2), false);
+  assert.deepEqual(original.mask, source);
+});
+test("border masks copy and cut only rim pixels, and the edit remains undoable", () => {
+  let art = newArtwork(9, 9); currentLayer(art).pixels.fill(255);
+  const before = cloneArtwork(art), history = new PaintHistory(), border = borderSelection({ x: 1, y: 1, width: 7, height: 7 }, 9, 9, 2);
+  const copied = copySelection(art, border);
+  assert.equal(copied.region.pixels[(3 * 7 + 3) * 4 + 3], 0); assert.equal(copied.region.pixels[3], 255);
+  cutSelection(art, border); history.push(before);
+  assert.equal(currentLayer(art).pixels[(1 * 9 + 1) * 4 + 3], 0);
+  assert.equal(currentLayer(art).pixels[(4 * 9 + 4) * 4 + 3], 255);
+  art = history.undo(art); assert.deepEqual(art, before);
+});
 
 test("grow and shrink use pixel amounts, clip at edges, and handle empty or zero selections", () => {
   const box = { x: 3, y: 3, width: 3, height: 3 };

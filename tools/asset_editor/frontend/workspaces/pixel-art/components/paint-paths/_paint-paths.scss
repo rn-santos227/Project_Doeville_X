@@ -1,0 +1,3 @@
+.paint-path-actions { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.paint-path-actions[hidden] { display: none; }
+.paint-path-actions .ui-button { width: 30px; min-height: 30px; height: 30px; }

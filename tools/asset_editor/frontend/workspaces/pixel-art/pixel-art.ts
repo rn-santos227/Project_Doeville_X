@@ -1,8 +1,9 @@
 import type { StudioProject } from "../../../shared/contracts.js";
 import { createModal } from "../../components/ui-modal/ui-modal.component.js";
 import { readPaintDraft, writePaintDraft } from "../../services/paint-drafts.js";
-import { boxBetween, checkSize, cloneArtwork, contains, cropArtwork, currentLayer, decodeArtwork, encodeArtwork, flipPixels, floodFill, line, movePixels, newArtwork, PaintHistory, putPixel, resizeArtwork, selectionAfterDrag, shape, sprayPixels } from "./paint-model.js";
+import { boxBetween, checkSize, clearPixels, cloneArtwork, contains, cropArtwork, currentLayer, decodeArtwork, encodeArtwork, flipPixels, floodFill, line, movePixels, newArtwork, nudgeSelection, PaintHistory, putPixel, resizeArtwork, selectionAfterDrag, shape, sprayPixels } from "./paint-model.js";
 import type { Artwork, Box, Color } from "./paint-model.js";
+import { arrowNudge } from "./paint-keyboard.js";
 
 import { el, input, button } from "./paint-dom.js";
 import { mountPaintTools, tools } from "./components/paint-tools/paint-tools.js";
@@ -11,6 +12,16 @@ import { mountPaintLayers } from "./components/paint-layers/paint-layers.js";
 import { mountPaintSlicer } from "./components/paint-slicer/paint-slicer.js";
 import { mountPaintProject } from "./components/paint-project/paint-project.js";
 import { mountPaintSelection } from "./components/paint-selection/paint-selection.js";
+import { combineSelection, invertSelection, selectionPath } from "./components/paint-selection/selection-geometry.js";
+import { mountPaintHelp } from "./components/paint-help/paint-help.js";
+import { magicWand } from "./components/paint-selection/magic-wand.js";
+import { appendLassoPoint, lassoPreview, lassoSelection } from "./components/paint-selection/lasso.js";
+import type { Point } from "./components/paint-paths/path-model.js";
+import { mountPaintPaths } from "./components/paint-paths/paint-paths.js";
+import type { SelectionMode } from "./components/paint-selection/selection-geometry.js";
+import { mountPaintViewport } from "./components/paint-viewport/paint-viewport.js";
+import { mountPaintPan } from "./components/paint-viewport/paint-pan.js";
+import { mountPaintTransform } from "./components/paint-transform/paint-transform.js";
 import { artworkFromPNG, canvasPNG, download, downloadCanvasPNG } from "./components/paint-files/paint-files.js";
 import { setButtonIcon } from "../../components/ui-icon/ui-icon.component.js";
 const svgNS = "http://www.w3.org/2000/svg";
@@ -24,6 +35,7 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
   const viewport = el("viewport");
   const zoomInput = el<HTMLSelectElement>("zoom");
   const settings = createModal({ id: "paint-settings", title: "Canvas Size", content: el<HTMLTemplateElement>("document-form") });
+  const help = mountPaintHelp();
   const replace = createModal({ id: "paint-replace", title: "Replace Canvas?", content: el<HTMLTemplateElement>("replace-form") });
   const form = document.getElementById("paint-document-settings") as HTMLFormElement;
   const history = new PaintHistory();
@@ -34,13 +46,17 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
   let saveQueue = Promise.resolve();
   let resizeMode = false, pendingReplacement: Artwork | undefined;
   let sprayTimer: number | undefined;
-  let gesture: { id: number; tool: Tool; before: Artwork; start: [number, number]; last: [number, number]; clientStart: [number, number]; dragged: boolean; selection?: Box; color: Color; size: number; filled: boolean } | undefined;
+  let transform: ReturnType<typeof mountPaintTransform> | undefined;
+  let paths: ReturnType<typeof mountPaintPaths> | undefined;
+  let gesture: { id: number; tool: Tool; before: Artwork; start: [number, number]; last: [number, number]; clientStart: [number, number]; dragged: boolean; selection?: Box; selectionMode: SelectionMode; lasso?: Point[]; color: Color; size: number; filled: boolean } | undefined;
   function error(value?: unknown) {
     el("error").hidden = value === undefined;
     el("error").textContent = value instanceof Error ? value.message : String(value ?? "");
   }
-  function attempt(action: () => void) {
+  function attempt(action: () => void, allowTransform = false) {
     if (!ready || gesture) return;
+    if (transform?.pending && !allowTransform) { error(new Error("Apply or cancel the transform first.")); return; }
+    if (paths?.pending && !allowTransform) { error(new Error("Finish or cancel the shape first.")); return; }
     try { error(); action(); } catch (cause) { error(cause); }
   }
   function queueSave() {
@@ -79,30 +95,45 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
     if (!currentLayer(art).visible) throw new Error("Show the active layer before painting.");
   }
   function chooseTool(id: Tool) {
-    if (id === "select" && tool === "select") { selection = slice = undefined; tool = "pen"; selectionPanel.clearMessage(); }
+    paths?.cancel();
+    if ((id === "select" || id === "lasso" || id === "polygon-lasso") && tool === id) { selection = slice = undefined; tool = "pen"; selectionPanel.clearMessage(); }
     else tool = id;
     renderOverlay(); renderControls();
   }
-  const paintTools = mountPaintTools(id => attempt(() => chooseTool(id)));
+  const paintTools = mountPaintTools(id => attempt(() => chooseTool(id), Boolean(paths?.pending) || id === "hand"));
   const chosenColor = paintTools.color, setColor = paintTools.setColor;
   const layersPanel = mountPaintLayers({ artwork: () => art, edit, select: id => attempt(() => { art.active = id; scheduleSave(); renderAll(); }) });
   const slicerPanel = mountPaintSlicer({ slice: () => slice, clear: () => { slice = undefined; }, changed: () => { renderOverlay(); renderControls(); }, attempt, export: exportPNG, extract: box => edit(() => { art = cropArtwork(art, box); delete art.origin; selection = slice = undefined; }) });
-  const projectPanel = mountPaintProject({ artwork: () => art, project: () => project, ready: () => ready && !gesture, png: () => canvasPNG(canvas), replace: offerReplacement, saved: options.onSaved,
+  const projectPanel = mountPaintProject({ artwork: () => art, project: () => project, ready: () => ready && !gesture && !transform?.pending && !paths?.pending, png: () => canvasPNG(canvas), replace: offerReplacement, saved: options.onSaved,
     originChanged: origin => { art.origin = origin; history.refreshOrigin(origin); scheduleSave(); renderAll(); }, error });
   const selectionPanel = mountPaintSelection({ artwork: () => art, selection: () => selection, attempt, edit,
     pasted: box => { selection = box; slice = undefined; tool = "move"; } });
+  const canvasPan = mountPaintPan({ viewport, stage: el("stage"), active: () => !root.hidden && !document.querySelector("dialog[open]"),
+    enabled: () => ready && !gesture && !transform?.dragging, handSelected: () => tool === "hand" });
+  const canvasViewport = mountPaintViewport({ canvas, viewport, stage: el("stage"), select: zoomInput, size: () => art, zoom: () => zoom,
+    change: value => { zoom = value; zoomInput.value = String(value); renderOverlay(); renderControls(); }, canZoom: () => ready && !gesture && !canvasPan.isPanning() && !transform?.dragging });
+  transform = mountPaintTransform({ artwork: () => art, selection: () => selection, zoom: () => zoom, active: () => !root.hidden && !document.querySelector("dialog[open]"),
+    selecting: () => tool === "select" || tool === "lasso" || tool === "polygon-lasso",
+    enabled: () => ready && !gesture && !paths?.pending && !canvasPan.isPanning(), showHandles: () => ["select", "move", "lasso", "polygon-lasso"].includes(tool), panning: canvasPan.wantsPan,
+    preview: next => renderCanvas(next), changed: () => { renderOverlay(); renderControls(); }, error,
+    apply: (before, next, box) => { art = next; selection = box; slice = undefined; commit(before); } });
+  paths = mountPaintPaths({ artwork: () => art, selection: () => selection, color: chosenColor,
+    size: () => Math.max(1, Math.min(32, Math.floor(Number(input("size").value) || 1))), filled: () => el<HTMLSelectElement>("filled").value === "filled",
+    preview: next => renderCanvas(next), changed: () => { renderOverlay(); renderControls(); }, error,
+    selected: next => { selection = next; slice = undefined; selectionPanel.clearMessage(); renderOverlay(); renderControls(); },
+    apply: (before, next) => { art = next; commit(before); } });
   for (const [id, icon, label] of [["new", "file-plus-2", "New Canvas"], ["resize", "scaling", "Resize Canvas"], ["open", "folder-open", "Open PNG or Artwork"], ["save", "download", "Download Layered Artwork"], ["export", "image", "Export PNG"]]) setButtonIcon(button(id!), icon!, label!);
 
-  function renderCanvas() {
-    if (canvas.width !== art.width || canvas.height !== art.height) {
-      canvas.width = scratch.width = art.width;
-      canvas.height = scratch.height = art.height;
+  function renderCanvas(source = art) {
+    if (canvas.width !== source.width || canvas.height !== source.height) {
+      canvas.width = scratch.width = source.width;
+      canvas.height = scratch.height = source.height;
     }
-    if (scratch.width !== art.width || scratch.height !== art.height) { scratch.width = art.width; scratch.height = art.height; }
-    ctx.clearRect(0, 0, art.width, art.height);
-    for (const layer of art.layers) {
+    if (scratch.width !== source.width || scratch.height !== source.height) { scratch.width = source.width; scratch.height = source.height; }
+    ctx.clearRect(0, 0, source.width, source.height);
+    for (const layer of source.layers) {
       if (!layer.visible || !layer.opacity) continue;
-      scratchContext.putImageData(new ImageData(new Uint8ClampedArray(layer.pixels), art.width, art.height), 0, 0);
+      scratchContext.putImageData(new ImageData(new Uint8ClampedArray(layer.pixels), source.width, source.height), 0, 0);
       ctx.globalAlpha = layer.opacity;
       ctx.drawImage(scratch, 0, 0);
     }
@@ -116,9 +147,13 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
     document.getElementById("paint-grid-path")!.setAttribute("stroke-width", String(1 / zoom));
     document.getElementById("paint-grid-lines")!.toggleAttribute("hidden", button("grid").getAttribute("aria-pressed") !== "true" || zoom < 4);
     const box = tool === "slice" ? slice : selection;
+    const lasso = document.getElementById("paint-lasso-preview")!;
+    const outline = gesture?.lasso ?? paths?.outline;
+    lasso.toggleAttribute("hidden", !outline);
+    if (outline) { lasso.setAttribute("d", lassoPreview(outline)); lasso.setAttribute("stroke-width", String(1.5 / zoom)); lasso.setAttribute("stroke-dasharray", `${4 / zoom} ${3 / zoom}`); }
     selectionRect.toggleAttribute("hidden", !box);
     if (box) {
-      for (const [key, value] of Object.entries(box)) selectionRect.setAttribute(key, String(value));
+      selectionRect.setAttribute("d", selectionPath(box));
       selectionRect.setAttribute("stroke-width", String(1.5 / zoom));
       selectionRect.setAttribute("stroke-dasharray", `${4 / zoom} ${3 / zoom}`);
     }
@@ -133,17 +168,27 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
       if (height! * zoom >= 4) for (let y = height!; y < art.height; y += height!) d += `M0 ${y}H${art.width}`;
       path.setAttribute("d", d); path.setAttribute("stroke-width", String(1 / zoom)); group.append(path);
     }
+    transform?.render();
   }
   function renderControls() {
     button("undo").disabled = !history.canUndo;
     button("redo").disabled = !history.canRedo;
     button("crop").disabled = !selection;
     button("deselect").disabled = !selection && !slice;
+    button("invert-selection").disabled = Boolean(transform?.pending || paths?.pending);
     const levels = zoomLevels();
     button("zoom-out").disabled = zoom <= levels[0]!;
     button("zoom-in").disabled = zoom >= levels.at(-1)!;
-    paintTools.render(tool); slicerPanel.render(); selectionPanel.render();
+    paintTools.render(tool); slicerPanel.render(); selectionPanel.render(); canvasPan.sync();
+    const pending = Boolean(transform?.pending || paths?.pending);
+    for (const node of el("tools").querySelectorAll<HTMLButtonElement>("button")) node.disabled = Boolean(transform?.pending) && node.dataset.paintTool !== "hand";
+    for (const id of ["new", "resize", "open", "save", "export", "publish"]) button(id).disabled = pending;
+    for (const id of ["clear", "flip-x", "flip-y"]) button(id).disabled = pending;
+    for (const id of ["name", "size", "filled", "tolerance", "contiguous"]) input(id).disabled = pending;
+    document.querySelector<HTMLElement>(".paint-inspector")!.inert = pending;
+    if (pending) for (const id of ["undo", "redo", "deselect", "cut", "copy", "paste", "duplicate-selection", "clear", "crop", "flip-x", "flip-y"]) button(id).disabled = true;
     el("info").textContent = `${art.width} × ${art.height} · ${tools.find(entry => entry[0] === tool)![1]}`;
+    paths?.render(tool);
   }
   function renderAll() {
     input("name").value = art.name;
@@ -155,6 +200,8 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
     renderCanvas(); renderOverlay(); layersPanel.render(); projectPanel.render(); renderControls();
   }
   function replaceArtwork(next: Artwork) {
+    paths?.cancel();
+    transform?.cancel();
     const before = cloneArtwork(art);
     art = next; selection = slice = undefined;
     commit(before); fit();
@@ -164,21 +211,17 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
     replace.open(document.activeElement instanceof HTMLElement ? document.activeElement : undefined);
   }
   function fit() {
-    const availableWidth = Math.max(64, viewport.clientWidth - 48), availableHeight = Math.max(64, viewport.clientHeight - 48);
-    zoom = [...zoomInput.options].map(option => Number(option.value)).filter(value => art.width * value <= availableWidth && art.height * value <= availableHeight).at(-1) ?? .25;
-    zoomInput.value = String(zoom); viewport.scrollTo(0, 0); renderOverlay(); renderControls();
+    canvasViewport.fit();
   }
-  function zoomLevels() { return [...zoomInput.options].map(option => Number(option.value)).filter(value => value * Math.max(art.width, art.height) <= 8192); }
+  function zoomLevels() { return canvasViewport.levels(); }
   function setZoom() {
-    const old = zoom, centerX = (viewport.scrollLeft + viewport.clientWidth / 2 - 24) / old, centerY = (viewport.scrollTop + viewport.clientHeight / 2 - 24) / old;
-    zoom = Number(zoomInput.value); renderAll();
-    viewport.scrollTo(centerX * zoom - viewport.clientWidth / 2 + 24, centerY * zoom - viewport.clientHeight / 2 + 24);
+    const requested = Number(zoomInput.value), values = zoomLevels();
+    canvasViewport.change(values.includes(requested) ? requested : values.at(-1)!);
   }
   for (const [id, direction, icon] of [["zoom-out", -1, "zoom-out"], ["zoom-in", 1, "zoom-in"]] as const) {
     setButtonIcon(button(id), icon, direction === 1 ? "Zoom In (+)" : "Zoom Out (-)").addEventListener("click", () => attempt(() => {
-      const levels = zoomLevels(), next = levels[levels.indexOf(zoom) + direction];
-      if (next !== undefined) { zoomInput.value = String(next); setZoom(); }
-    }));
+      canvasViewport.step(direction);
+    }, true));
   }
   function point(event: PointerEvent): [number, number] {
     const rect = canvas.getBoundingClientRect();
@@ -202,7 +245,8 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
       pixels.set(currentLayer(g.before).pixels);
       if (g.tool === "line") line(...g.start, x, y, plot);
       else shape(g.tool, boxBetween(...g.start, x, y), g.filled, g.filled ? (px, py) => putPixel(art, pixels, px, py, color, selection) : plot);
-    } else if (g.tool === "select" && g.dragged) selection = boxBetween(...g.start, x, y);
+    } else if (g.tool === "select" && g.dragged) selection = combineSelection(g.selection, boxBetween(...g.start, x, y), g.selectionMode);
+    else if (g.tool === "lasso" && g.dragged) appendLassoPoint(g.lasso!, [x, y]);
     else if (g.tool === "move" && g.selection) {
       const dx = Math.max(-g.selection.x, Math.min(art.width - g.selection.x - g.selection.width, x - g.start[0]));
       const dy = Math.max(-g.selection.y, Math.min(art.height - g.selection.y - g.selection.height, y - g.start[1]));
@@ -218,16 +262,20 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
     gesture = undefined;
     if (canvas.hasPointerCapture(g.id)) canvas.releasePointerCapture(g.id);
     if (cancel) { art = g.before; selection = g.selection; renderAll(); return; }
-    if (g.tool === "select") { selection = selectionAfterDrag(g.start, g.last, g.dragged); selectionPanel.clearMessage(); renderOverlay(); renderControls(); return; }
+    if (g.tool === "select" || g.tool === "lasso") {
+      const area = g.tool === "lasso" ? g.dragged ? lassoSelection(g.lasso!, art.width, art.height) : undefined : selectionAfterDrag(g.start, g.last, g.dragged);
+      selection = area ? combineSelection(g.selection, area, g.selectionMode) : g.selectionMode === "replace" ? undefined : g.selection;
+      selectionPanel.clearMessage(); renderOverlay(); renderControls(); return;
+    }
     if (art.layers.some((layer, i) => layer.pixels.some((value, offset) => value !== g.before.layers[i]!.pixels[offset]))) commit(g.before);
     else renderControls();
   }
-  canvas.addEventListener("pointerdown", event => {
-    if (!ready || gesture || event.button !== 0) return;
+  el("surface").addEventListener("pointerdown", event => {
+    if (!ready || gesture || event.button !== 0 || canvasPan.wantsPan() || transform?.pending) return;
     event.preventDefault(); canvas.focus({ preventScroll: true }); error();
     const [x, y] = point(event);
     try {
-      if (tool === "eyedropper" || event.altKey) {
+      if (tool === "eyedropper" || (event.altKey && !["select", "lasso", "polygon-lasso", "wand"].includes(tool))) {
         const rgba = ctx.getImageData(x, y, 1, 1).data;
         setColor(`#${Array.from(rgba.subarray(0, 3)).map(value => value.toString(16).padStart(2, "0")).join("")}`, rgba[3]);
         return;
@@ -238,16 +286,25 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
         slice = { x: startX, y: startY, width: Math.min(width!, art.width - startX), height: Math.min(height!, art.height - startY) };
         renderOverlay(); renderControls(); return;
       }
-      if (tool !== "select") editable();
+      if (tool === "wand") {
+        const tolerance = Math.max(0, Math.min(255, Math.floor(Number(input("tolerance").value) || 0)));
+        input("tolerance").value = String(tolerance);
+        const area = magicWand(art, x, y, tolerance, input("contiguous").checked);
+        if (area) selection = combineSelection(selection, area, event.altKey ? "subtract" : event.shiftKey ? "add" : "replace");
+        slice = undefined; selectionPanel.clearMessage(); renderOverlay(); renderControls(); return;
+      }
+      if (!["select", "lasso", "polygon-lasso"].includes(tool)) editable();
+      if (tool === "curve" || tool === "polygon" || tool === "polygon-lasso") { paths!.click(tool, x, y, event.altKey ? "subtract" : event.shiftKey ? "add" : "replace"); return; }
       if (tool === "move" && (!selection || !contains(selection, x, y))) throw new Error("Select an area first, then drag inside it with Move.");
       if (tool === "bucket") { edit(() => floodFill(art, x, y, chosenColor(), selection)); return; }
-      gesture = { id: event.pointerId, tool, before: cloneArtwork(art), start: [x, y], last: [x, y], clientStart: [event.clientX, event.clientY], dragged: false, selection: selection && { ...selection }, color: chosenColor(), size: Math.max(1, Math.min(32, Math.floor(Number(input("size").value) || 1))), filled: input("filled").checked };
+      gesture = { id: event.pointerId, tool, before: cloneArtwork(art), start: [x, y], last: [x, y], clientStart: [event.clientX, event.clientY], dragged: false, selection: selection && { ...selection }, selectionMode: event.altKey ? "subtract" : event.shiftKey ? "add" : "replace", lasso: tool === "lasso" ? [[x, y]] : undefined, color: chosenColor(), size: Math.max(1, Math.min(32, Math.floor(Number(input("size").value) || 1))), filled: el<HTMLSelectElement>("filled").value === "filled" };
       canvas.setPointerCapture(event.pointerId); stroke(x, y);
       if (tool === "spray") sprayTimer = window.setInterval(() => { if (gesture?.tool === "spray") stroke(...gesture.last); }, 50);
     } catch (cause) { error(cause); endGesture(true); }
   });
   canvas.addEventListener("pointermove", event => {
     const [x, y] = point(event); el("position").textContent = `${x}, ${y}`;
+    if (paths?.pending && !canvasPan.wantsPan() && !canvasPan.isPanning()) paths.hover(x, y);
     if (gesture?.id === event.pointerId) {
       gesture.dragged ||= Math.hypot(event.clientX - gesture.clientStart[0], event.clientY - gesture.clientStart[1]) >= 4;
       stroke(x, y);
@@ -261,6 +318,7 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
   canvas.addEventListener("lostpointercapture", () => endGesture(true));
   canvas.addEventListener("pointerleave", () => { el("position").textContent = ""; });
   canvas.addEventListener("contextmenu", event => event.preventDefault());
+  el("surface").addEventListener("dblclick", event => { if ((tool === "polygon" || tool === "polygon-lasso") && paths?.pending && !canvasPan.wantsPan()) { event.preventDefault(); paths.finish(); } });
 
   function undo(redo = false) {
     attempt(() => {
@@ -273,8 +331,8 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
   function exportPNG(box?: Box) { downloadCanvasPNG(canvas, box ?? fullBox(), `${filename()}${box ? `-${box.x}-${box.y}` : ""}.png`, error); }
   button("undo").addEventListener("click", () => undo());
   button("redo").addEventListener("click", () => undo(true));
-  button("fit").addEventListener("click", () => attempt(fit));
-  zoomInput.addEventListener("change", () => attempt(setZoom));
+  button("fit").addEventListener("click", () => attempt(fit, true));
+  zoomInput.addEventListener("change", () => attempt(setZoom, true));
   setButtonIcon(button("grid"), "grid-2x2", "Pixel Grid").addEventListener("click", () => {
     button("grid").setAttribute("aria-pressed", String(button("grid").getAttribute("aria-pressed") !== "true"));
     renderOverlay();
@@ -285,13 +343,17 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
     void queueSave();
   }));
   button("export").addEventListener("click", () => attempt(() => exportPNG()));
-  button("deselect").addEventListener("click", () => attempt(() => { selection = slice = undefined; selectionPanel.clearMessage(); renderOverlay(); renderControls(); }));
+  function deselect() { selection = slice = undefined; selectionPanel.clearMessage(); renderOverlay(); renderControls(); }
+  setButtonIcon(button("deselect"), "x", "Deselect (Ctrl/Cmd D)").addEventListener("click", () => attempt(deselect));
+  setButtonIcon(button("invert-selection"), "square-dashed", "Invert Selection (Ctrl/Cmd Shift I)").addEventListener("click", () => attempt(() => {
+    selection = invertSelection(selection, art.width, art.height); slice = undefined; tool = "select";
+    selectionPanel.clearMessage(); renderOverlay(); renderControls();
+  }));
   button("clear").addEventListener("click", () => edit(() => {
-    editable(); const box = selection ?? fullBox();
-    for (let row = box.y; row < box.y + box.height; row++) currentLayer(art).pixels.fill(0, (row * art.width + box.x) * 4, (row * art.width + box.x + box.width) * 4);
+    editable(); clearPixels(art, selection ?? fullBox());
   }));
   button("crop").addEventListener("click", () => edit(() => { if (selection) { art = cropArtwork(art, selection); selection = slice = undefined; } }));
-  for (const [id, horizontal] of [["flip-x", true], ["flip-y", false]] as const) button(id).addEventListener("click", () => edit(() => { editable(); flipPixels(art, selection ?? fullBox(), horizontal); }));
+  for (const [id, horizontal] of [["flip-x", true], ["flip-y", false]] as const) button(id).addEventListener("click", () => edit(() => { editable(); const flipped = flipPixels(art, selection ?? fullBox(), horizontal); if (selection) selection = flipped; }));
   for (const id of ["new", "resize"]) button(id).addEventListener("click", () => attempt(() => {
     resizeMode = id === "resize";
     (form.elements.namedItem("width") as HTMLInputElement).value = String(resizeMode ? art.width : 64);
@@ -325,18 +387,50 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
   });
   document.addEventListener("keydown", event => {
     if (root.hidden || !ready || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+    if (gesture?.tool === "lasso" && event.key === "Escape") { event.preventDefault(); endGesture(true); return; }
+    if (paths?.pending && (event.key === "Escape" || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z"))) { event.preventDefault(); paths.cancel(); return; }
+    if (paths?.pending && !(event.target instanceof Element && event.target.closest("input, select, textarea, [contenteditable]"))) {
+      if (event.key === "Enter") { event.preventDefault(); paths.finish(); return; }
+      if (event.key === "Backspace" || event.key === "Delete") { event.preventDefault(); paths.back(); return; }
+    }
     if (event.key === "Escape" && (gesture || selection || slice)) {
       event.preventDefault();
       if (gesture) endGesture(true);
       selection = slice = undefined; selectionPanel.clearMessage(); renderOverlay(); renderControls(); return;
     }
     if (event.target instanceof Element && event.target.closest("input, select, textarea, [contenteditable]")) return;
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "d") {
+      event.preventDefault(); endGesture(true); transform?.cancel(); paths?.cancel(); deselect(); return;
+    }
     if (gesture) { if (event.key === "Escape") { event.preventDefault(); endGesture(true); } return; }
     const key = event.key.toLowerCase();
+    if (transform?.pending || paths?.pending) {
+      if (paths?.pending && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const next = tools.find(entry => entry[2].toLowerCase() === key);
+        if (next) { event.preventDefault(); chooseTool(next[0]); return; }
+      }
+      if (!event.ctrlKey && !event.metaKey && !event.altKey && key === "h") { event.preventDefault(); chooseTool("hand"); }
+      else if (!event.ctrlKey && !event.metaKey && ["+", "=", "-"].includes(event.key)) { event.preventDefault(); button(event.key === "-" ? "zoom-out" : "zoom-in").click(); }
+      else if ((event.ctrlKey || event.metaKey) && (["s", "a", "c", "v", "x", "j", "y"].includes(key) || (event.shiftKey && key === "i"))) event.preventDefault();
+      return;
+    }
+    const offset = arrowNudge(event);
+    if (offset && selection && tool !== "slice" && !canvasPan.wantsPan() && !canvasPan.isPanning()) {
+      event.preventDefault();
+      attempt(() => {
+        const before = cloneArtwork(art), moved = nudgeSelection(art, selection!, offset.dx, offset.dy);
+        if (moved === selection) return;
+        selection = moved; slice = undefined; selectionPanel.clearMessage(); commit(before);
+      });
+      return;
+    }
     if (event.ctrlKey || event.metaKey) {
       if (key === "z" || key === "y") { event.preventDefault(); undo(key === "y" || event.shiftKey); }
       else if (key === "s") { event.preventDefault(); button("publish").click(); }
+      else if (key === "i" && event.shiftKey && !event.altKey) { event.preventDefault(); button("invert-selection").click(); }
       else if (key === "c" && selection) { event.preventDefault(); button("copy").click(); }
+      else if (key === "x" && selection) { event.preventDefault(); button("cut").click(); }
+      else if (key === "j" && selection) { event.preventDefault(); button("duplicate-selection").click(); }
       else if (key === "v" && !button("paste").disabled) { event.preventDefault(); button("paste").click(); }
       else if (key === "a") { event.preventDefault(); selection = fullBox(); tool = "select"; renderOverlay(); renderControls(); }
       return;
@@ -348,25 +442,28 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
     if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); button("clear").click(); }
     if (event.key === "Escape") { event.preventDefault(); button("deselect").click(); }
   });
-  window.addEventListener("beforeunload", event => { if (dirty || gesture) { event.preventDefault(); void queueSave(); } });
-  document.addEventListener("visibilitychange", () => { if (document.hidden) { endGesture(true); void queueSave(); } });
+  window.addEventListener("beforeunload", event => { if (dirty || gesture || transform?.pending || paths?.pending) { event.preventDefault(); void queueSave(); } });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { endGesture(true); paths?.cancel(); void queueSave(); } });
   window.addEventListener("blur", () => endGesture(true));
-  window.addEventListener("hashchange", () => { if (root.hidden) { endGesture(true); void queueSave(); } });
+  window.addEventListener("hashchange", () => { if (root.hidden) { endGesture(true); paths?.cancel(); void queueSave(); } });
   renderAll();
 
   return {
     openAsset: projectPanel.openAsset,
     async setProject(next: StudioProject) {
+      if (projectKey !== next.project.root) paths?.cancel();
+      if (projectKey !== next.project.root) transform?.cancel();
       project = next;
       projectPanel.setProject(next);
       if (projectKey === next.project.root) return;
+      canvasPan.reset();
       endGesture(true);
       void queueSave();
       const previousSaves = saveQueue;
       projectKey = next.project.root;
       const token = ++epoch;
       ready = false; dirty = false; timer = undefined; root.inert = true;
-      settings.close(); replace.close(); projectPanel.close();
+      settings.close(); replace.close(); projectPanel.close(); help.close();
       el("draft").textContent = "Opening draft…"; error();
       try {
         await previousSaves;

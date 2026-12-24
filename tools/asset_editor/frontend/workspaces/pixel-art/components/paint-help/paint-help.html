@@ -1,0 +1,32 @@
+<template id="paint-help-content">
+  <div class="ui-stack paint-help">
+    <p class="ui-help">Use Ctrl on Windows/Linux or Cmd on macOS. Text fields keep their normal shortcuts.</p>
+    <h3>Drawing tools</h3>
+    <p>B Pen · A Spray · E Eraser · G Bucket · I Pick Color · L Line · Q Curve · P Polygon · R Rectangle · O Ellipse · S Select · F Lasso · W Magic Wand · V Move · C Slice · H Hand.</p>
+    <p>Brush size controls the pen, eraser, shape outline, and spray diameter. Spray continues while held. Alt temporarily picks a color with drawing tools.</p>
+    <p>Curve: click the start, the end, then a bend point. After the end point, move the pointer to preview the bend and click or press Enter to finish. Polygon: click each corner; Enter, double-click, or Finish Shape closes it. Rectangle, Ellipse, and Polygon offer Hollow or Filled in Shape style. Hollow uses the brush size for the outline. Shapes preserve sharp pixels and commit one Undo step. Escape cancels, Backspace removes the last point, and switching tools cancels the preview. Hold Space to pan while placing points.</p>
+    <p>Lasso: hold and drag around an area, then release to close the outline automatically. Shift adds and Alt subtracts, including separate areas and holes. The result works with paint, cut, copy, paste, duplication, nudging, transforms, and inversion. Escape cancels an unfinished lasso and restores the previous selection.</p>
+    <p>Polygonal Lasso (K): click each corner, then press Enter, double-click the last corner, or choose Finish Selection to close. Hold Shift on the first click to add, or Alt to subtract; that mode stays active for the outline. Escape cancels without changing the previous selection; Backspace removes a corner. It supports the same cut, copy, transform, and inversion tools as Lasso.</p>
+    <p>Magic Wand samples the active layer. Tolerance 0 matches exact visible color and alpha; increasing it up to 255 includes more colors. Contiguous selects only connected pixels; turn it off to select matching colors throughout the canvas. Shift-click adds; Alt-click subtracts (Alt takes priority), preserving separate areas and holes.</p>
+    <h3>Selections and editing</h3>
+    <dl class="paint-help-shortcuts">
+      <dt>Shift + drag</dt><dd>Add an area with Select or Lasso.</dd>
+      <dt>Alt + drag</dt><dd>Subtract an area with Select or Lasso. Separate areas and holes are supported.</dd>
+      <dt>Ctrl/Cmd + A</dt><dd>Select the whole canvas.</dd>
+      <dt>Ctrl/Cmd + D</dt><dd>Deselect; cancel any pending transform preview.</dd>
+      <dt>Ctrl/Cmd + Shift + I</dt><dd>Invert across the whole canvas, including gaps and holes. No selection becomes Select All; Select All becomes deselected.</dd>
+      <dt>Arrow keys</dt><dd>Nudge selected pixels or a transform by 1 pixel; hold Shift for 10 pixels.</dd>
+      <dt>Ctrl/Cmd + X / C</dt><dd>Cut / copy selected pixels to the studio clipboard.</dd>
+      <dt>Ctrl/Cmd + V / J</dt><dd>Paste / duplicate the selection onto a new layer, then use Move.</dd>
+      <dt>Ctrl/Cmd + Z</dt><dd>Undo; Shift + Z or Ctrl/Cmd + Y redoes.</dd>
+      <dt>Ctrl/Cmd + S</dt><dd>Save the artwork to the active project.</dd>
+      <dt>Delete / Backspace</dt><dd>Clear selected pixels, or the whole active layer when deselected.</dd>
+      <dt>Escape</dt><dd>Cancel a transform or unfinished stroke; otherwise deselect.</dd>
+    </dl>
+    <p>A plain click with Select deselects. Click Select again to return to Pen. Modifier-clicks without dragging preserve the selection.</p>
+    <h3>Canvas and transforms</h3>
+    <p>Mouse wheel zooms at the pointer. Shift + wheel or scrollbars pan. Drag with Hand, or hold Space and drag to pan temporarily. Use the zoom buttons or Fit to adjust the view.</p>
+    <p>Drag selection handles to resize or rotate with sharp nearest-neighbor pixels. The aspect lock keeps proportions. During a transform, Shift keeps proportions or snaps rotation. Enter applies; Escape cancels. Apply or cancel before changing the selection.</p>
+    <div class="ui-row"><button class="ui-button" type="button" data-modal-dismiss>Close</button></div>
+  </div>
+</template>

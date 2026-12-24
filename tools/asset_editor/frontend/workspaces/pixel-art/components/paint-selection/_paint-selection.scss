@@ -1,2 +1,3 @@
 .paint-selection-actions { padding: 8px 10px; border-top: 1px solid var(--studio-border); }
 #paint-selection-info { flex: 1 1 180px; }
+#paint-selection-info:empty { display: none; }

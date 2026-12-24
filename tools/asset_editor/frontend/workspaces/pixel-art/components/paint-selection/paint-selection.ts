@@ -1,38 +1,49 @@
 import { setButtonIcon } from "../../../../components/ui-icon/ui-icon.component.js";
 import { button, el } from "../../paint-dom.js";
-import { checkSize, copyPixels, currentLayer, MAX_LAYERS, MAX_PIXELS, newLayer, pastePixels } from "../../paint-model.js";
-import type { Artwork, Box, PixelRegion } from "../../paint-model.js";
+import { currentLayer, MAX_LAYERS, MAX_PIXELS } from "../../paint-model.js";
+import type { Artwork, Box } from "../../paint-model.js";
+import { copySelection, cutSelection, pasteSelection } from "./selection-model.js";
+import type { SelectionClipboard } from "./selection-model.js";
 
 interface Options {
   artwork(): Artwork; selection(): Box | undefined;
   attempt(action: () => void): void; edit(action: () => void): void;
-  pasted(box: Box): void;
+  pasted(box: Box | undefined): void;
 }
 export function mountPaintSelection(options: Options) {
-  let clipboard: { region: PixelRegion; x: number; y: number; name: string; opacity: number } | undefined;
+  let clipboard: SelectionClipboard | undefined;
   setButtonIcon(button("copy"), "copy", "Copy Selected Pixels (Ctrl/Cmd C)").addEventListener("click", () => options.attempt(() => {
     const box = options.selection(); if (!box) return;
-    const art = options.artwork(), layer = currentLayer(art);
-    clipboard = { region: copyPixels(art, box), x: box.x, y: box.y, name: layer.name, opacity: layer.opacity };
+    clipboard = copySelection(options.artwork(), box);
     el("selection-info").textContent = `Copied ${box.width} × ${box.height} pixels`; render();
   }));
+  setButtonIcon(button("cut"), "scissors", "Cut Selected Pixels (Ctrl/Cmd X)").addEventListener("click", () => {
+    const box = options.selection(); if (!box) return;
+    options.edit(() => {
+      clipboard = cutSelection(options.artwork(), box);
+      el("selection-info").textContent = `Cut ${box.width} × ${box.height} pixels · paste with Ctrl/Cmd V`;
+    });
+  });
+  setButtonIcon(button("duplicate-selection"), "layers-2", "Duplicate Selection (Ctrl/Cmd J)").addEventListener("click", () => {
+    const box = options.selection(); if (!box) return;
+    options.edit(() => {
+      const art = options.artwork();
+      options.pasted(pasteSelection(art, copySelection(art, box), "copy"));
+      el("selection-info").textContent = "Duplicated on a new layer · drag with Move";
+    });
+  });
   setButtonIcon(button("paste"), "clipboard-paste", "Paste as New Layer (Ctrl/Cmd V)").addEventListener("click", () => options.edit(() => {
     if (!clipboard) return;
-    const art = options.artwork(), { region } = clipboard;
-    checkSize(art.width, art.height, art.layers.length + 1);
-    const layer = newLayer(art.width, art.height, `${clipboard.name.slice(0, 88)} pasted`);
-    layer.opacity = clipboard.opacity;
-    const index = art.layers.findIndex(item => item.id === art.active);
-    art.layers.splice(index + 1, 0, layer); art.active = layer.id;
-    const x = Math.max(0, Math.min(clipboard.x, art.width - region.width)), y = Math.max(0, Math.min(clipboard.y, art.height - region.height));
-    pastePixels(art, region, x, y);
-    options.pasted({ x, y, width: Math.min(region.width, art.width), height: Math.min(region.height, art.height) });
+    options.pasted(pasteSelection(options.artwork(), clipboard));
     el("selection-info").textContent = "Pasted on a new layer · drag with Move";
   }));
   function render() {
-    button("copy").disabled = !options.selection();
-    const art = options.artwork();
-    button("paste").disabled = !clipboard || art.layers.length >= MAX_LAYERS || art.width * art.height * (art.layers.length + 1) > MAX_PIXELS;
+    const box = options.selection(), art = options.artwork(), layer = currentLayer(art);
+    const full = art.layers.length >= MAX_LAYERS || art.width * art.height * (art.layers.length + 1) > MAX_PIXELS;
+    button("copy").disabled = !box;
+    button("cut").disabled = !box || layer.locked || !layer.visible;
+    button("duplicate-selection").disabled = !box || full;
+    button("paste").disabled = !clipboard || full;
   }
   return { render, clearMessage() { el("selection-info").textContent = ""; } };
 }

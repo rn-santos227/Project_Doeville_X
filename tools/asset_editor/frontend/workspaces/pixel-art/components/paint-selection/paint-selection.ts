@@ -14,8 +14,7 @@ interface Options {
 }
 export function mountPaintSelection(options: Options) {
   let clipboard: SelectionClipboard | undefined;
-  for (const [operation, icon] of [["grow", "plus"], ["shrink", "minus"], ["border", "square"]] as const) {
-    const label = operation === "grow" ? "Grow Selection" : operation === "shrink" ? "Shrink Selection" : "Border Selection";
+  for (const [operation, icon, label] of [["grow", "plus", "Grow Selection"], ["shrink", "minus", "Shrink Selection"], ["border", "square", "Border Selection"], ["smooth", "circle", "Smooth Selection"]] as const) {
     setButtonIcon(button(`selection-${operation}`), icon, label).addEventListener("click", () => options.attempt(() => {
       const box = options.selection(); if (!box) return;
       const field = el<HTMLInputElement>("selection-amount");
@@ -23,7 +22,7 @@ export function mountPaintSelection(options: Options) {
       const amount = field.valueAsNumber, art = options.artwork();
       const next = operation === "border" ? borderSelection(box, art.width, art.height, amount) : sizeSelection(box, art.width, art.height, amount, operation);
       options.resized(next);
-      el("selection-info").textContent = operation === "border" ? `Selected a ${amount} px inner border` : next ? `${operation === "grow" ? "Grew" : "Shrank"} selection by ${amount} px` : "Shrinking cleared the selection.";
+      el("selection-info").textContent = operation === "smooth" ? next ? `Smoothed selection with a ${amount} px radius` : "Smoothing cleared the selection." : operation === "border" ? `Selected a ${amount} px inner border` : next ? `${operation === "grow" ? "Grew" : "Shrank"} selection by ${amount} px` : "Shrinking cleared the selection.";
     }));
   }
   setButtonIcon(button("copy"), "copy", "Copy Selected Pixels (Ctrl/Cmd C)").addEventListener("click", () => options.attempt(() => {
@@ -55,7 +54,7 @@ export function mountPaintSelection(options: Options) {
     const box = options.selection(), art = options.artwork(), layer = currentLayer(art);
     const full = art.layers.length >= MAX_LAYERS || art.width * art.height * (art.layers.length + 1) > MAX_PIXELS;
     button("copy").disabled = !box;
-    for (const operation of ["grow", "shrink", "border"]) button(`selection-${operation}`).disabled = !box;
+    for (const operation of ["grow", "shrink", "border", "smooth"]) button(`selection-${operation}`).disabled = !box;
     button("cut").disabled = !box || layer.locked || !layer.visible;
     button("duplicate-selection").disabled = !box || full;
     button("paste").disabled = !clipboard || full;

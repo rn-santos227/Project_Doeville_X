@@ -1,10 +1,11 @@
 <div class="paint-selection-actions ui-row" aria-label="Selection actions">
   <button class="ui-button ui-button--small" id="paint-deselect" type="button">Deselect</button>
   <button class="ui-button ui-button--small" id="paint-invert-selection" type="button">Invert Selection</button>
-  <span class="paint-selection-size" role="group" aria-label="Grow or shrink selection">
-    <label>By <input class="ui-control" id="paint-selection-amount" type="number" min="1" max="2048" step="1" value="1" required aria-label="Selection pixel amount"> px</label>
+  <span class="paint-selection-size" role="group" aria-label="Grow, shrink or border selection">
+    <label>By <input class="ui-control" id="paint-selection-amount" type="number" min="1" max="2048" step="1" value="1" required aria-label="Selection pixel amount" title="Amount for Grow/Shrink; width for Border"> px</label>
     <button class="ui-button ui-button--small" id="paint-selection-grow" type="button">Grow Selection</button>
     <button class="ui-button ui-button--small" id="paint-selection-shrink" type="button">Shrink Selection</button>
+    <button class="ui-button ui-button--small" id="paint-selection-border" type="button">Border Selection</button>
   </span>
   <button class="ui-button ui-button--small" id="paint-cut" type="button">Cut Selected Pixels</button>
   <button class="ui-button ui-button--small" id="paint-copy" type="button">Copy Selected Pixels</button>

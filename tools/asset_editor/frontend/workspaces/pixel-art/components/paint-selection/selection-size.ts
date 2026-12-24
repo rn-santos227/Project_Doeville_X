@@ -1,6 +1,12 @@
 import { contains } from "../../paint-model.js";
 import type { Box } from "../../paint-model.js";
-import { selectionFromMask } from "./selection-geometry.js";
+import { combineSelection, selectionFromMask } from "./selection-geometry.js";
+
+export function borderSelection(selection: Box | undefined, width: number, height: number, amount: number): Box | undefined {
+  const interior = sizeSelection(selection, width, height, amount, "shrink");
+  // Keep the rim inside every selected edge, including the edges surrounding holes.
+  return interior ? combineSelection(selection, interior, "subtract") : selection;
+}
 
 export function sizeSelection(selection: Box | undefined, width: number, height: number, amount: number, operation: "grow" | "shrink"): Box | undefined {
   if (!Number.isInteger(amount) || amount < 0 || amount > 2048) throw new Error("Use a whole pixel amount from 0 to 2048.");

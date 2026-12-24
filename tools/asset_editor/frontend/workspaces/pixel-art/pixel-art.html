@@ -1,28 +1,31 @@
-<section class="workspace paint" id="view-pixel-art" aria-labelledby="paint-title" hidden>
-  <header class="workspace-heading"><h1 id="paint-title">Pixel Art</h1><p>Draw sprites, build layered artwork, and slice sprite sheets.</p></header>
+<section class="workspace paint" id="view-pixel-art" aria-label="Pixel Art" hidden>
   <!-- include:workspaces/pixel-art/components/paint-files/paint-files.html -->
-    <p class="ui-alert" data-tone="danger" id="paint-error" role="alert" hidden></p>
+  <p class="ui-alert" data-tone="danger" id="paint-error" role="alert" hidden></p>
   <div class="paint-layout">
     <!-- include:workspaces/pixel-art/components/paint-tools/paint-tools.html -->
     <div class="ui-card paint-main">
       <div class="paint-toolbar">
         <div class="ui-row"><button class="ui-button ui-button--small" id="paint-undo" type="button" title="Undo (Ctrl/Cmd Z)">Undo</button><button class="ui-button ui-button--small" id="paint-redo" type="button" title="Redo (Ctrl/Cmd Shift Z)">Redo</button></div>
-        <div class="ui-row"><button id="paint-grid" class="ui-button ui-button--small" type="button" aria-pressed="true">Pixel Grid</button><button class="ui-button ui-button--small" id="paint-zoom-out" type="button">Zoom Out</button><label class="paint-zoom"><span class="sr-only">Zoom</span><select class="ui-control ui-select" id="paint-zoom" aria-label="Canvas zoom"><option value="0.25">25%</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option><option value="8" selected>800%</option><option value="12">1200%</option><option value="16">1600%</option><option value="32">3200%</option></select></label><button class="ui-button ui-button--small" id="paint-zoom-in" type="button">Zoom In</button><button class="ui-button ui-button--small" id="paint-fit" type="button">Fit</button></div>
+        <div class="ui-row"><button id="paint-grid" class="ui-button ui-button--small" type="button" aria-pressed="true">Pixel Grid</button><button class="ui-button ui-button--small" id="paint-zoom-out" type="button">Zoom Out</button><label class="paint-zoom"><span class="sr-only">Zoom</span><select class="ui-control ui-select" id="paint-zoom" aria-label="Canvas zoom"><option value="0.25">25%</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option><option value="8" selected>800%</option><option value="12">1200%</option><option value="16">1600%</option><option value="32">3200%</option></select></label><button class="ui-button ui-button--small" id="paint-zoom-in" type="button">Zoom In</button><button class="ui-button ui-button--small" id="paint-fit" type="button">Fit</button><button class="ui-button ui-button--small" id="paint-help" type="button" data-modal-open="paint-help-modal">Help</button></div>
       </div>
-      <div class="paint-tool-options"><label>Brush <input id="paint-size" class="ui-control" type="number" value="1" min="1" max="32" aria-label="Brush size"></label><label class="ui-choice"><input class="ui-checkbox" id="paint-filled" type="checkbox"> Filled shapes</label></div>
-      <div class="paint-viewport" id="paint-viewport" tabindex="0" aria-label="Canvas viewport; scroll to pan">
+      <!-- include:workspaces/pixel-art/components/paint-tools/paint-tool-options.html -->
+      <div class="paint-viewport" id="paint-viewport" tabindex="0" aria-label="Canvas viewport; mouse wheel to zoom, Hand or Space and drag to pan">
+        <div class="paint-stage" id="paint-stage">
         <div class="paint-surface" id="paint-surface">
           <canvas id="paint-canvas" width="64" height="64" tabindex="0" aria-label="Pixel art canvas. Use the drawing tools with a mouse, pen, or touch."></canvas>
           <svg id="paint-overlay" viewBox="0 0 64 64" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
             <defs><pattern id="paint-grid-pattern" width="1" height="1" patternUnits="userSpaceOnUse"><path id="paint-grid-path" d="M 1 0 H 0 V 1" fill="none" stroke="#000" stroke-opacity=".25"/></pattern></defs>
             <rect id="paint-grid-lines" width="100%" height="100%" fill="url(#paint-grid-pattern)"/>
             <g id="paint-slice-lines" fill="none" stroke="#f6cf78" stroke-opacity=".7"></g>
-            <rect id="paint-selection" fill="#b7ed9c" fill-opacity=".12" stroke="#fff" hidden/>
+            <path id="paint-selection" fill="none" stroke="#fff" hidden/>
+            <path id="paint-lasso-preview" fill="none" stroke="#f6cf78" hidden/>
           </svg>
+        </div>
         </div>
       </div>
       <div class="paint-status"><span id="paint-info">64 × 64 · Pen</span><span id="paint-position"></span><span id="paint-draft" role="status">Opening draft…</span></div>
       <!-- include:workspaces/pixel-art/components/paint-selection/paint-selection.html -->
+      <!-- include:workspaces/pixel-art/components/paint-transform/paint-transform.html -->
     </div>
     <aside class="paint-inspector ui-stack">
       <!-- include:workspaces/pixel-art/components/paint-layers/paint-layers.html -->
@@ -31,7 +34,7 @@
     <!-- include:workspaces/pixel-art/components/paint-project/paint-project.html -->
     </aside>
   </div>
-  <p class="ui-help paint-shortcuts">B Pen · A Spray · E Eraser · G Bucket · I Eyedropper · L Line · R Rectangle · O Ellipse · S Select · V Move · C Slice · Ctrl/Cmd C Copy · Ctrl/Cmd V Paste · Ctrl/Cmd Z Undo · Delete Clear · Escape Deselect. Click without dragging to deselect; press Select again to return to Pen. Brush size controls spray diameter.</p>
+  <!-- include:workspaces/pixel-art/components/paint-help/paint-help.html -->
 </section>
 <template id="paint-document-form">
   <form class="ui-stack" id="paint-document-settings">

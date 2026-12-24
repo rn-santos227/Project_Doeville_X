@@ -1,0 +1,10 @@
+<div class="paint-transform-controls ui-row" id="paint-transform-controls" hidden>
+  <button class="ui-button ui-button--small" type="button" id="paint-transform-start">Transform Selection</button>
+  <label>W <input class="ui-control" id="paint-transform-width" aria-label="Selection width" type="number" min="1" max="2048" step="1"></label>
+  <label>H <input class="ui-control" id="paint-transform-height" aria-label="Selection height" type="number" min="1" max="2048" step="1"></label>
+  <button class="ui-button ui-button--small" type="button" id="paint-transform-ratio" aria-pressed="false">Lock Aspect Ratio</button>
+  <label>° <input class="ui-control" id="paint-transform-angle" aria-label="Selection rotation in degrees" type="number" min="-360" max="360" step="0.1" value="0"></label>
+  <button class="ui-button ui-button--small ui-button--primary" type="button" id="paint-transform-apply">Apply Transform</button>
+  <button class="ui-button ui-button--small" type="button" id="paint-transform-cancel">Cancel Transform</button>
+  <span class="ui-help" id="paint-transform-help">Nearest neighbor · Shift keeps proportions or snaps rotation.</span>
+</div>

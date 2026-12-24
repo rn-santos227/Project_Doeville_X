@@ -1,0 +1,9 @@
+<div class="paint-tool-options">
+  <label>Brush <input id="paint-size" class="ui-control" type="number" value="1" min="1" max="32" aria-label="Brush size"></label>
+  <label>Shape <select id="paint-filled" class="ui-control ui-select" aria-label="Shape style"><option value="hollow">Hollow</option><option value="filled">Filled</option></select></label>
+  <span id="paint-wand-options" class="paint-wand-options" hidden>
+    <label>Tolerance <input id="paint-tolerance" class="ui-control" type="number" value="0" min="0" max="255" step="1" aria-label="Magic Wand tolerance"></label>
+    <label class="ui-choice"><input id="paint-contiguous" class="ui-checkbox" type="checkbox" checked> Contiguous</label>
+  </span>
+  <!-- include:workspaces/pixel-art/components/paint-paths/paint-paths.html -->
+</div>

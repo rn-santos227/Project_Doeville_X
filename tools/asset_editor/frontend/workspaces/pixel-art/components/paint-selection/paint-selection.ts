@@ -4,14 +4,28 @@ import { currentLayer, MAX_LAYERS, MAX_PIXELS } from "../../paint-model.js";
 import type { Artwork, Box } from "../../paint-model.js";
 import { copySelection, cutSelection, pasteSelection } from "./selection-model.js";
 import type { SelectionClipboard } from "./selection-model.js";
+import { sizeSelection } from "./selection-size.js";
 
 interface Options {
   artwork(): Artwork; selection(): Box | undefined;
   attempt(action: () => void): void; edit(action: () => void): void;
   pasted(box: Box | undefined): void;
+  resized(box: Box | undefined): void;
 }
 export function mountPaintSelection(options: Options) {
   let clipboard: SelectionClipboard | undefined;
+  for (const [operation, icon] of [["grow", "plus"], ["shrink", "minus"]] as const) {
+    const label = operation === "grow" ? "Grow Selection" : "Shrink Selection";
+    setButtonIcon(button(`selection-${operation}`), icon, label).addEventListener("click", () => options.attempt(() => {
+      const box = options.selection(); if (!box) return;
+      const field = el<HTMLInputElement>("selection-amount");
+      if (!field.value || !field.validity.valid) { field.reportValidity(); return; }
+      const amount = field.valueAsNumber, art = options.artwork();
+      const next = sizeSelection(box, art.width, art.height, amount, operation);
+      options.resized(next);
+      el("selection-info").textContent = next ? `${operation === "grow" ? "Grew" : "Shrank"} selection by ${amount} px` : "Shrinking cleared the selection.";
+    }));
+  }
   setButtonIcon(button("copy"), "copy", "Copy Selected Pixels (Ctrl/Cmd C)").addEventListener("click", () => options.attempt(() => {
     const box = options.selection(); if (!box) return;
     clipboard = copySelection(options.artwork(), box);
@@ -41,6 +55,7 @@ export function mountPaintSelection(options: Options) {
     const box = options.selection(), art = options.artwork(), layer = currentLayer(art);
     const full = art.layers.length >= MAX_LAYERS || art.width * art.height * (art.layers.length + 1) > MAX_PIXELS;
     button("copy").disabled = !box;
+    button("selection-grow").disabled = button("selection-shrink").disabled = !box;
     button("cut").disabled = !box || layer.locked || !layer.visible;
     button("duplicate-selection").disabled = !box || full;
     button("paste").disabled = !clipboard || full;

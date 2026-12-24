@@ -5,6 +5,52 @@ import { borderSelection, sizeSelection } from "../dist/frontend/workspaces/pixe
 import { combineSelection, selectionFromMask } from "../dist/frontend/workspaces/pixel-art/components/paint-selection/selection-geometry.js";
 import { copySelection, cutSelection } from "../dist/frontend/workspaces/pixel-art/components/paint-selection/selection-model.js";
 
+test("smooth rounds jagged corners, fills notches, removes spikes, and responds to radius", () => {
+  const rectangle = { x: 2, y: 2, width: 7, height: 7 };
+  let jagged = combineSelection(rectangle, { x: 8, y: 5, width: 1, height: 1 }, "subtract");
+  jagged = combineSelection(jagged, { x: 9, y: 5, width: 1, height: 1 }, "add");
+  const smooth = sizeSelection(jagged, 12, 12, 1, "smooth");
+  assert.equal(contains(smooth, 2, 2), false); assert.equal(contains(smooth, 5, 5), true);
+  assert.equal(contains(smooth, 8, 5), true); assert.equal(contains(smooth, 9, 5), false);
+  assert.equal(contains(sizeSelection(rectangle, 12, 12, 1, "smooth"), 3, 2), true);
+  assert.equal(contains(sizeSelection(rectangle, 12, 12, 2, "smooth"), 3, 2), false);
+  assert.equal(sizeSelection(jagged, 12, 12, 0, "smooth"), jagged);
+  assert.equal(sizeSelection(undefined, 12, 12, 1, "smooth"), undefined);
+});
+test("smooth preserves substantial islands and holes, canvas edges and tied neighborhoods", () => {
+  const ring = combineSelection({ x: 2, y: 2, width: 13, height: 13 }, { x: 6, y: 6, width: 5, height: 5 }, "subtract");
+  const selection = combineSelection(ring, { x: 18, y: 2, width: 7, height: 7 }, "add"), before = selection.mask.slice();
+  const smoothed = sizeSelection(selection, 28, 20, 1, "smooth");
+  assert.equal(contains(smoothed, 8, 8), false); assert.equal(contains(smoothed, 6, 6), true);
+  assert.equal(contains(smoothed, 21, 5), true); assert.equal(contains(smoothed, 16, 5), false);
+  assert.deepEqual(selection.mask, before);
+  const full = { x: 0, y: 0, width: 8, height: 7 };
+  assert.deepEqual(sizeSelection(full, 8, 7, 2048, "smooth"), full);
+  const tied = { x: 0, y: 0, width: 2, height: 1 };
+  assert.deepEqual(sizeSelection(tied, 2, 2, 1, "smooth"), tied);
+  assert.equal(sizeSelection({ x: 3, y: 3, width: 1, height: 1 }, 8, 7, 1, "smooth"), undefined);
+  assert.throws(() => sizeSelection(full, 8, 7, 1.5, "smooth"));
+});
+test("smooth matches clipped-neighborhood majority on irregular masks at several radii", () => {
+  let seed = 47;
+  for (let sample = 0; sample < 8; sample++) {
+    const width = 8, height = 7;
+    const mask = Uint8Array.from({ length: width * height }, () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed % 2; });
+    // Mix adjacent bits so the reference covers blobs as well as alternating pixels.
+    for (let i = 0; i < mask.length; i++) if ((i + sample) % 3 === 0) mask[i] = Number((seed >>> (i % 24)) & 1);
+    const original = selectionFromMask({ x: 0, y: 0, width, height }, mask);
+    for (const radius of [1, 2, 4]) {
+      const result = sizeSelection(original, width, height, radius, "smooth");
+      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+        let selected = 0, total = 0;
+        for (let py = Math.max(0, y - radius); py <= Math.min(height - 1, y + radius); py++) for (let px = Math.max(0, x - radius); px <= Math.min(width - 1, x + radius); px++) { total++; if (contains(original, px, py)) selected++; }
+        const expected = selected * 2 === total ? contains(original, x, y) : selected * 2 > total;
+        assert.equal(result ? contains(result, x, y) : false, expected);
+      }
+    }
+  }
+});
+
 test("border width selects an inner rim, handles canvas edges and retains thin areas", () => {
   const box = { x: 2, y: 2, width: 5, height: 5 }, border = borderSelection(box, 10, 10, 1);
   assert.equal(border.mask.reduce((sum, value) => sum + value, 0), 16);

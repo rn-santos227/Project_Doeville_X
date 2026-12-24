@@ -187,7 +187,7 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
     for (const id of ["clear", "flip-x", "flip-y"]) button(id).disabled = pending;
     for (const id of ["name", "size", "filled", "tolerance", "contiguous", "selection-amount"]) input(id).disabled = pending;
     document.querySelector<HTMLElement>(".paint-inspector")!.inert = pending;
-    if (pending) for (const id of ["undo", "redo", "deselect", "cut", "copy", "paste", "duplicate-selection", "clear", "crop", "flip-x", "flip-y", "selection-grow", "selection-shrink", "selection-border"]) button(id).disabled = true;
+    if (pending) for (const id of ["undo", "redo", "deselect", "cut", "copy", "paste", "duplicate-selection", "clear", "crop", "flip-x", "flip-y", "selection-grow", "selection-shrink", "selection-border", "selection-smooth"]) button(id).disabled = true;
     el("info").textContent = `${art.width} × ${art.height} · ${tools.find(entry => entry[0] === tool)![1]}`;
     paths?.render(tool);
   }

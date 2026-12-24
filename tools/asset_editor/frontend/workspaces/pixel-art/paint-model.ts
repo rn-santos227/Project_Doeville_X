@@ -2,8 +2,8 @@ export type Color = readonly [number, number, number, number];
 export interface Layer { id: string; name: string; visible: boolean; locked: boolean; opacity: number; pixels: Uint8ClampedArray; }
 export interface AssetOrigin { project: string; id: string; sha256: string; source?: string; }
 export interface Artwork { version: 1; name: string; width: number; height: number; active: string; layers: Layer[]; origin?: AssetOrigin; }
-export interface Box { x: number; y: number; width: number; height: number; }
-export interface PixelRegion { width: number; height: number; pixels: Uint8ClampedArray; }
+export interface Box { x: number; y: number; width: number; height: number; mask?: Uint8Array; }
+export interface PixelRegion { width: number; height: number; pixels: Uint8ClampedArray; mask?: Uint8Array; }
 export const MAX_LAYERS = 16;
 export const MAX_PIXELS = 2_097_152; // Across all layers: at most 8 MiB per document.
 
@@ -27,7 +27,16 @@ export function currentLayer(art: Artwork) { return art.layers.find(layer => lay
 export function boxBetween(x: number, y: number, endX: number, endY: number): Box {
   return { x: Math.min(x, endX), y: Math.min(y, endY), width: Math.abs(x - endX) + 1, height: Math.abs(y - endY) + 1 };
 }
-export function contains(box: Box, x: number, y: number) { return x >= box.x && y >= box.y && x < box.x + box.width && y < box.y + box.height; }
+export function contains(box: Box, x: number, y: number): boolean {
+  return x >= box.x && y >= box.y && x < box.x + box.width && y < box.y + box.height && (!box.mask || box.mask[(y - box.y) * box.width + x - box.x] === 1);
+}
+export function clearPixels(art: Artwork, box: Box) {
+  const pixels = currentLayer(art).pixels;
+  for (let y = box.y; y < box.y + box.height; y++) {
+    if (!box.mask) pixels.fill(0, (y * art.width + box.x) * 4, (y * art.width + box.x + box.width) * 4);
+    else for (let x = box.x; x < box.x + box.width; x++) if (contains(box, x, y)) putPixel(art, pixels, x, y, [0, 0, 0, 0]);
+  }
+}
 export function selectionAfterDrag(start: readonly [number, number], end: readonly [number, number], dragged: boolean): Box | undefined {
   return dragged ? boxBetween(...start, ...end) : undefined;
 }
@@ -35,13 +44,15 @@ export function copyPixels(art: Artwork, box: Box): PixelRegion {
   const pixels = new Uint8ClampedArray(box.width * box.height * 4), source = currentLayer(art).pixels;
   for (let row = 0; row < box.height; row++) {
     const offset = ((box.y + row) * art.width + box.x) * 4;
-    pixels.set(source.subarray(offset, offset + box.width * 4), row * box.width * 4);
+    if (!box.mask) pixels.set(source.subarray(offset, offset + box.width * 4), row * box.width * 4);
+    else for (let col = 0; col < box.width; col++) if (box.mask[row * box.width + col]) pixels.set(source.subarray(offset + col * 4, offset + col * 4 + 4), (row * box.width + col) * 4);
   }
-  return { width: box.width, height: box.height, pixels };
+  return { width: box.width, height: box.height, pixels, ...(box.mask ? { mask: box.mask.slice() } : {}) };
 }
 export function pastePixels(art: Artwork, region: PixelRegion, x: number, y: number) {
   const pixels = currentLayer(art).pixels;
   for (let row = 0; row < region.height; row++) for (let col = 0; col < region.width; col++) {
+    if (region.mask && !region.mask[row * region.width + col]) continue;
     const offset = (row * region.width + col) * 4;
     putPixel(art, pixels, x + col, y + row, [region.pixels[offset]!, region.pixels[offset + 1]!, region.pixels[offset + 2]!, region.pixels[offset + 3]!]);
   }
@@ -132,18 +143,33 @@ export function resizeArtwork(art: Artwork, width: number, height: number): Artw
 export function movePixels(art: Artwork, original: Uint8ClampedArray, box: Box, dx: number, dy: number) {
   const pixels = currentLayer(art).pixels;
   pixels.set(original);
-  for (let y = box.y; y < box.y + box.height; y++) for (let x = box.x; x < box.x + box.width; x++) putPixel(art, pixels, x, y, [0, 0, 0, 0]);
+  clearPixels(art, box);
   for (let y = box.y; y < box.y + box.height; y++) for (let x = box.x; x < box.x + box.width; x++) {
+    if (!contains(box, x, y)) continue;
     const i = (y * art.width + x) * 4;
     putPixel(art, pixels, x + dx, y + dy, [original[i]!, original[i + 1]!, original[i + 2]!, original[i + 3]!]);
   }
 }
+export function nudgeSelection(art: Artwork, box: Box, dx: number, dy: number): Box {
+  const layer = currentLayer(art);
+  if (layer.locked || !layer.visible) throw new Error("Nudging needs a visible, unlocked layer.");
+  const x = Math.max(0, Math.min(art.width - box.width, box.x + dx)), y = Math.max(0, Math.min(art.height - box.height, box.y + dy));
+  if (x === box.x && y === box.y) return box;
+  movePixels(art, layer.pixels.slice(), box, x - box.x, y - box.y);
+  return { ...box, x, y };
+}
 export function flipPixels(art: Artwork, box: Box, horizontal: boolean) {
   const pixels = currentLayer(art).pixels, original = pixels.slice();
+  const mask = box.mask && new Uint8Array(box.width * box.height);
+  clearPixels(art, box);
   for (let row = 0; row < box.height; row++) for (let col = 0; col < box.width; col++) {
+    if (!contains(box, box.x + col, box.y + row)) continue;
     const i = ((box.y + row) * art.width + box.x + col) * 4;
-    putPixel(art, pixels, box.x + (horizontal ? box.width - 1 - col : col), box.y + (horizontal ? row : box.height - 1 - row), [original[i]!, original[i + 1]!, original[i + 2]!, original[i + 3]!]);
+    const x = horizontal ? box.width - 1 - col : col, y = horizontal ? row : box.height - 1 - row;
+    putPixel(art, pixels, box.x + x, box.y + y, [original[i]!, original[i + 1]!, original[i + 2]!, original[i + 3]!]);
+    if (mask) mask[y * box.width + x] = 1;
   }
+  return { ...box, ...(mask ? { mask } : {}) };
 }
 
 export function encodeArtwork(art: Artwork): string {

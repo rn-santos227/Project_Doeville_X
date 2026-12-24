@@ -1,0 +1,23 @@
+.paint-viewport {
+  height: clamp(320px, 59vh, 720px);
+  overflow: auto;
+  background: #0b0f10;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable both-edges;
+}
+.paint-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+  padding: 24px;
+}
+.paint-surface { flex: 0 0 auto; }
+.paint-viewport.is-pan-ready, .paint-viewport.is-pan-ready .paint-surface canvas { cursor: grab; touch-action: none; }
+.paint-viewport.is-panning, .paint-viewport.is-panning .paint-surface canvas { cursor: grabbing; user-select: none; }
+@media (max-width: 650px) {
+  .paint-viewport { height: 420px; }
+  .paint-stage { padding: 12px; }
+}

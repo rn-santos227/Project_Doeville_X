@@ -24,11 +24,11 @@ If the Windows exporter reports conflicting DLL paths, start the studio from the
 
 ## Workspaces and importing projects
 
-The dashboard shows the active project's manifest, engine, entry state, asset count, and recent projects from this studio session. Use the navigation drawer to switch between the dashboard, asset library, Pixel Art, and playtest. The other drawer entries reserve space for the planned editors.
+The dashboard shows the active project's manifest, engine, entry state, asset count, and recent projects from this studio session. Use the navigation drawer to switch between the dashboard, asset library, Pixel Art Editor, Animation Studio, and playtest. The other drawer entries reserve space for the planned editors.
 
 Select **Import Project** from the dashboard or drawer to open the same dialog. Paste the full path to a project folder or its `project.json`, or use **Browse folders** to locate it. The studio validates the manifest using the project CLI and opens the project in place. Stop an active playtest before opening another project. You can switch back from **Recent projects** on the dashboard.
 
-Open **Components** in the drawer to preview shared controls. The [component reference and starter workspace](COMPONENTS.md) cover markup, styling, and how to connect a new tool.
+The [component reference and starter workspace](COMPONENTS.md) cover markup, styling, and how to connect a new tool.
 
 ## Project structure
 

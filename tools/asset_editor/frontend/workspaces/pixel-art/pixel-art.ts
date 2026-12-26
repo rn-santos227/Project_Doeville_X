@@ -26,7 +26,7 @@ import { artworkFromPNG, canvasPNG, download, downloadCanvasPNG } from "./compon
 import { setButtonIcon } from "../../components/ui-icon/ui-icon.component.js";
 const svgNS = "http://www.w3.org/2000/svg";
 
-export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: string): void }) {
+export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box): void; onSaved(data: StudioProject, id: string): void }) {
   const root = document.getElementById("view-pixel-art")!;
   const canvas = el<HTMLCanvasElement>("canvas"), ctx = canvas.getContext("2d", { willReadFrequently: true })!;
   const scratch = document.createElement("canvas"), scratchContext = scratch.getContext("2d")!;
@@ -103,6 +103,9 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
   const paintTools = mountPaintTools(id => attempt(() => chooseTool(id), Boolean(paths?.pending) || id === "hand"));
   const chosenColor = paintTools.color, setColor = paintTools.setColor;
   const layersPanel = mountPaintLayers({ artwork: () => art, edit, select: id => attempt(() => { art.active = id; scheduleSave(); renderAll(); }) });
+  setButtonIcon(button("animate"), "clapperboard", "Animate saved texture").onclick = () => {
+    if (art.origin) options.onAnimate(art.origin.id, slice);
+  };
   const slicerPanel = mountPaintSlicer({ slice: () => slice, clear: () => { slice = undefined; }, changed: () => { renderOverlay(); renderControls(); }, attempt, export: exportPNG, extract: box => edit(() => { art = cropArtwork(art, box); delete art.origin; selection = slice = undefined; }) });
   const projectPanel = mountPaintProject({ artwork: () => art, project: () => project, ready: () => ready && !gesture && !transform?.pending && !paths?.pending, png: () => canvasPNG(canvas), replace: offerReplacement, saved: options.onSaved,
     originChanged: origin => { art.origin = origin; history.refreshOrigin(origin); scheduleSave(); renderAll(); }, error });
@@ -183,6 +186,9 @@ export function mountPaintWorkspace(options: { onSaved(data: StudioProject, id: 
     paintTools.render(tool); slicerPanel.render(); selectionPanel.render(); canvasPan.sync();
     const pending = Boolean(transform?.pending || paths?.pending);
     for (const node of el("tools").querySelectorAll<HTMLButtonElement>("button")) node.disabled = Boolean(transform?.pending) && node.dataset.paintTool !== "hand";
+    const saved = art.origin;
+    button("animate").disabled = pending || !saved || saved.project !== project?.project.root ||
+      !project?.project.assets.some(a => a.id === saved.id && a.available && a.type === "texture");
     for (const id of ["new", "resize", "open", "save", "export", "publish"]) button(id).disabled = pending;
     for (const id of ["clear", "flip-x", "flip-y"]) button(id).disabled = pending;
     for (const id of ["name", "size", "filled", "tolerance", "contiguous", "selection-amount"]) input(id).disabled = pending;

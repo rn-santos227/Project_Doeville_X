@@ -1,4 +1,7 @@
-import { createButton } from "../../components/ui-button/ui-button.component.js";
+import { planExport, downloadSheet } from "./components/animation-timeline/export.js";
+import { createIcon, setButtonIcon } from "../../components/ui-icon/ui-icon.component.js";
+import { mountTimeline } from "./components/animation-timeline/timeline.js";
+import { baseLayer, composite, exposure, insertFrame, maxLayers, moveFrame, removeFrame, type Layer } from "./components/animation-timeline/model.js";
 import type { StudioProject } from "../../../shared/contracts.js";
 import { assetMediaUrl } from "../../services/studio-api.js";
 import { exportLua, frameAt, limit, sliceSheet, type Frame } from "./clip.js";
@@ -14,7 +17,29 @@ export function mountAnimation() {
   const stage = get<HTMLCanvasElement>("stage");
   const track = get("track");
   const duration = input("duration");
-  const loop = input("loop");
+  const loop = button("loop");
+  const onion = button("onion");
+  for (const control of get("track").closest(".workspace")!.querySelectorAll<HTMLButtonElement>("button[data-icon]")) {
+    if (["up", "down", "delete-layer", "left", "right", "copy", "remove"].includes(control.id.slice(5))) {
+      setButtonIcon(control, control.dataset.icon!, control.textContent!);
+    } else control.prepend(createIcon(control.dataset.icon!));
+  }
+  let layers: Layer[] = [baseLayer([])];
+  let active = 0;
+  let picking = false;
+  const timeline = mountTimeline(track, (i, layer) => {
+    active = layer ?? active;
+    index = i;
+    picking = false;
+    stop();
+    saveDraft();
+  }, n => {
+    layers[n]!.visible = !layers[n]!.visible;
+    render();
+  }, (n, name) => {
+    layers[n]!.name = name;
+    render();
+  });
   let image: HTMLImageElement | undefined;
   let cells: Frame[] = [];
   let frames: Frame[] = [];
@@ -28,9 +53,9 @@ export function mountAnimation() {
 
   function serialize() {
     const doc: AnimationDocument = {
-      version: 1, asset: source.value, width: image!.naturalWidth, height: image!.naturalHeight,
+      version: 2, layers, active, asset: source.value, width: image!.naturalWidth, height: image!.naturalHeight,
       w: input("w").valueAsNumber, h: input("h").valueAsNumber, ms: input("ms").valueAsNumber,
-      name: input("name").value, loop: loop.checked, onion: input("onion").checked, frames, index
+      name: input("name").value, loop: loop.ariaPressed === "true", onion: onion.ariaPressed === "true", frames, index
     };
     const text = JSON.stringify(doc);
     decodeAnimation(text);
@@ -56,10 +81,12 @@ export function mountAnimation() {
 
   function restore(doc?: AnimationDocument) {
     frames = doc?.frames ?? [];
+    layers = doc?.layers ?? [baseLayer(frames)];
+    active = doc?.active ?? 0;
     index = doc?.index ?? 0;
     input("name").value = doc?.name ?? "walk";
-    loop.checked = doc?.loop ?? true;
-    input("onion").checked = doc?.onion ?? true;
+    loop.ariaPressed = String(doc?.loop ?? true);
+    onion.ariaPressed = String(doc?.onion ?? true);
     input("w").value = String(doc?.w ?? image!.naturalWidth);
     input("h").value = String(doc?.h ?? image!.naturalHeight);
     input("ms").value = String(doc?.ms ?? 100);
@@ -84,7 +111,7 @@ export function mountAnimation() {
     const target = image;
     if (!selected || !target || !ready) return;
     try {
-      if (selected.size > 1024 * 1024) throw new Error("Animation files must be under 1 MB.");
+      if (selected.size > 4 * 1024 * 1024) throw new Error("Animation files must be under 4 MB.");
       const doc = decodeAnimation(await selected.text());
       if (target !== image) return;
       checkTexture(doc, source.value, target.naturalWidth, target.naturalHeight);
@@ -97,7 +124,11 @@ export function mountAnimation() {
     }
   };
   input("name").oninput = saveDraft;
-  loop.onchange = saveDraft;
+  for (const toggle of [loop, onion]) toggle.onclick = () => {
+    toggle.ariaPressed = String(toggle.ariaPressed !== "true");
+    preview();
+    saveDraft();
+  };
 
   function draw(canvas: HTMLCanvasElement, frame: Frame, alpha = 1) {
     if (!image) return;
@@ -115,19 +146,13 @@ export function mountAnimation() {
     stage.getContext("2d")!.clearRect(0, 0, stage.width, stage.height);
     const frame = frames[index];
     if (frame) {
-      if (!timer && input("onion").checked) {
-        if (index > 0) draw(stage, frames[index - 1]!, .28);
-        if (frames[index + 1]) draw(stage, frames[index + 1]!, .16);
+      if (!timer && onion.ariaPressed === "true") {
+        for (const pose of composite(layers, index - 1)) draw(stage, pose, .28);
+        if (index + 1 < frames.length) for (const pose of composite(layers, index + 1)) draw(stage, pose, .16);
       }
-      draw(stage, frame);
+      for (const pose of composite(layers, index)) draw(stage, pose);
     }
-    track.querySelector('[aria-pressed=true]')?.setAttribute("aria-pressed", "false");
-    const active = track.children[index] as HTMLElement | undefined;
-    active?.setAttribute("aria-pressed", "true");
-    if (active) {
-      const delta = active.getBoundingClientRect().left - track.getBoundingClientRect().left;
-      if (delta < 0 || delta + active.offsetWidth > track.clientWidth) track.scrollLeft += delta;
-    }
+    timeline.position(index, active);
     get("count").textContent = frame ? `${index + 1} / ${frames.length} · ${frame.duration} ms` : "No frames";
     duration.value = frame ? String(frame.duration) : "";
     duration.disabled = !frame || !!timer;
@@ -135,7 +160,14 @@ export function mountAnimation() {
     button("copy").disabled ||= frames.length >= limit;
     button("left").disabled = index === 0;
     button("right").disabled = index >= frames.length - 1;
-    button("play").textContent = timer ? "Pause" : "Play";
+    button("play").replaceChildren(createIcon(timer ? "pause" : "play"), timer ? "Pause" : "Play");
+    button("add-layer").disabled = !ready || layers.length >= maxLayers;
+    button("delete-layer").disabled = layers.length === 1;
+    button("up").disabled = active === layers.length - 1;
+    button("down").disabled = active === 0;
+    button("hold").disabled = button("copy").disabled;
+    for (const id of ["key", "blank", "clear", "png"]) button(id).disabled = !frame;
+    button("key").ariaPressed = String(picking);
   }
 
   function stop() {
@@ -145,26 +177,19 @@ export function mountAnimation() {
   }
 
   function render(persist = true) {
-    track.replaceChildren();
-    frames.forEach((frame, i) => {
-      const item = createButton();
-      const thumb = document.createElement("canvas");
-      thumb.width = thumb.height = 44;
-      draw(thumb, frame);
-      item.append(thumb, `${i + 1} · ${frame.duration}ms`);
-      item.onclick = () => { index = i; stop(); saveDraft(); };
-      track.append(item);
-    });
+    timeline.build(layers, frames.length);
+    picking = false;
     stop();
     if (persist) saveDraft();
   }
 
   button("play").onclick = () => {
+    picking = false;
     if (timer) return stop();
     if (index === frames.length - 1) index = 0;
     const start = performance.now() - frames.slice(0, index).reduce((sum, f) => sum + f.duration, 0);
     function tick(now: number) {
-      const next = frameAt(frames, now - start, loop.checked);
+      const next = frameAt(frames, now - start, loop.ariaPressed === "true");
       if (next < 0) {
         index = frames.length - 1;
         return stop();
@@ -175,28 +200,55 @@ export function mountAnimation() {
     timer = requestAnimationFrame(tick);
     preview();
   };
-  input("onion").onchange = () => { preview(); saveDraft(); };
   for (const step of [-1, 1]) {
     button(step < 0 ? "prev" : "next").onclick = () => {
+      picking = false;
       index = (index + step + frames.length) % frames.length;
       stop();
       saveDraft();
     };
     button(step < 0 ? "left" : "right").onclick = () => {
-      const frame = frames.splice(index, 1)[0]!;
+      moveFrame(frames, layers, index, index + step);
       index += step;
-      frames.splice(index, 0, frame);
       render();
     };
   }
-  button("copy").onclick = () => {
-    frames.splice(index + 1, 0, { ...frames[index]! });
+  for (const id of ["copy", "hold"]) button(id).onclick = () => {
+    insertFrame(frames, layers, index, id === "copy");
     index++;
     render();
   };
   button("remove").onclick = () => {
-    frames.splice(index, 1);
+    removeFrame(frames, layers, index);
     index = Math.max(0, Math.min(index, frames.length - 1));
+    render();
+  };
+  button("add-layer").onclick = () => {
+    layers.splice(++active, 0, { name: "Layer " + (layers.length + 1), visible: true, keys: Array(frames.length).fill(null) });
+    render();
+  };
+  button("delete-layer").onclick = () => {
+    if (!confirm("Delete " + layers[active]!.name + " and its keys?")) return;
+    layers.splice(active, 1);
+    active = Math.min(active, layers.length - 1);
+    render();
+  };
+  for (const step of [-1, 1]) button(step > 0 ? "up" : "down").onclick = () => {
+    const layer = layers.splice(active, 1)[0]!;
+    active += step;
+    layers.splice(active, 0, layer);
+    render();
+  };
+  button("key").onclick = () => {
+    const layer = layers[active]!;
+    layer.keys[index] = { ...(exposure(layer, index) ?? frames[index]!) };
+    render();
+    picking = true;
+    preview();
+    status.textContent = "Keyframe added. Click a sprite to replace its pose.";
+  };
+  for (const id of ["blank", "clear"]) button(id).onclick = () => {
+    layers[active]!.keys[index] = id === "blank" ? false : null;
     render();
   };
   duration.onchange = () => {
@@ -227,7 +279,7 @@ export function mountAnimation() {
   for (const id of ["w", "h", "ms"]) input(id).oninput = () => { grid(); saveDraft(); };
   sheet.onclick = event => {
     if (!image || !cells.length) return;
-    if (frames.length >= limit) {
+    if (!picking && frames.length >= limit) {
       get("info").textContent = "Timeline full (512 frames).";
       return;
     }
@@ -235,20 +287,30 @@ export function mountAnimation() {
     const y = event.offsetY * image.naturalHeight / sheet.clientHeight;
     const cell = cells.find(f => x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h);
     if (!cell) return;
-    index = frames.push({ ...cell }) - 1;
+    if (!picking) {
+      index = frames.push({ ...cell }) - 1;
+      for (const layer of layers) layer.keys.push(null);
+    }
+    layers[active]!.keys[index] = { ...cell };
     render();
   };
   button("slice").onclick = () => {
-    if (frames.length && !confirm("Replace the current frames with all full cells?")) return;
+    if (frames.length && !confirm("Replace all layers and frames with all full cells?")) return;
     frames = cells.map(cell => ({ ...cell }));
-    index = 0;
+    layers = [baseLayer(frames)];
+    active = index = 0;
     render();
   };
-  button("export").onclick = () => {
+  for (const action of ["export", "png"]) button(action).onclick = () => {
     get("error").textContent = "";
     try {
       const name = input("name").value.trim();
-      const lua = exportLua(source.value, name, frames, loop.checked);
+      const plan = planExport(frames, layers, source.value, name);
+      const lua = exportLua(plan.asset, name, plan.frames, loop.ariaPressed === "true");
+      status.textContent = plan.sheet
+        ? "Save sheet and import the PNG into the project as texture " + plan.asset + " for this Lua clip."
+        : "Lua uses the existing texture " + source.value + ". No extra sheet needed.";
+      if (action === "png") return downloadSheet(plan, image!);
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([lua], { type: "text/plain" }));
       link.download = name + ".lua";
@@ -277,6 +339,8 @@ export function mountAnimation() {
       status.textContent = "";
       image = undefined;
       frames = [];
+      layers = [baseLayer([])];
+      active = 0;
       cells = [];
       index = 0;
       sheet.width = 0;
@@ -308,6 +372,7 @@ export function mountAnimation() {
         }
         restore(draft);
         ready = true;
+        preview();
         button("save").disabled = button("load").disabled = false;
       };
       next.onerror = () => {

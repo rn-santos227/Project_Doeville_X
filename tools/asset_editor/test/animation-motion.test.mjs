@@ -5,11 +5,34 @@ import { sliceSheet } from "../dist/frontend/workspaces/animation/clip.js";
 import { baseLayer, exposure, toggleTween, tweenAt } from "../dist/frontend/workspaces/animation/components/animation-timeline/model.js";
 import { planExport } from "../dist/frontend/workspaces/animation/components/animation-timeline/export.js";
 import { validMotion } from "../dist/frontend/workspaces/animation/components/animation-stage/motion.js";
+import { bezier } from "../dist/frontend/workspaces/animation/components/animation-curve/bezier.js";
 
 const starter = new URL("../../../projects/starter/", import.meta.url);
 const robot = JSON.parse(readFileSync(new URL("assets.json", starter))).assets["starter.robot"];
 const png = readFileSync(new URL(robot.source, starter));
 const cells = sliceSheet(png.readUInt32BE(16), png.readUInt32BE(20), 24, 24, 100);
+
+test("custom robot curve matches browser positions and baked frames", () => {
+  const frames = cells.slice(0, 1);
+  const layer = baseLayer(frames);
+  const end = toggleTween(frames, [layer], 0, 0);
+  const curve = [.75, 0, .4, .95];
+  layer.keys[0].easing = "custom";
+  layer.keys[0].curve = curve;
+  layer.keys[0].transform = { dx: -100, dy: 0, scale: 45, angle: 0 };
+  layer.keys[end].transform = { dx: 100, dy: 0, scale: 45, angle: 90 };
+  const plan = planExport(frames, [layer], "starter.robot", "spin");
+  for (const [i, expected] of [[0,-100], [2,-94.3], [5,-34], [10,100]]) {
+    const pose = exposure(layer, i);
+    assert.equal(Math.round(pose.transform.dx * 10) / 10, expected);
+    assert.deepEqual(plan.sheet.poses[i][0], pose);
+  }
+  assert.equal(bezier(.5, [1,0,0,1]), .5);
+  assert.equal(validMotion(layer.keys[0]), true);
+  for (const invalid of [[1,0], [1,0,-1,1], [1,0,0,null]]) {
+    assert.equal(validMotion({ ...layer.keys[0], curve: invalid }), false);
+  }
+});
 
 test("robot easing is local to each tween and matches the exported poses", () => {
   const frames = cells.slice(0, 1);

@@ -1,6 +1,5 @@
 const toolDescriptions: Record<string, string> = {
   "pixel-art": "The pixel art workspace will let you draw sprites and tiles for the active project.",
-  animation: "The animation workspace will slice sprite sheets and arrange frames into clips.",
   world: "The world builder will let you paint tilemaps and place entities in scenes.",
   dialogue: "The storyboard will let you write dialogue, connect choices, and preview branches.",
   music: "The music workspace will let you compose and preview Doeville scores.",

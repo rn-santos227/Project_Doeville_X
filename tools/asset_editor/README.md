@@ -55,6 +55,8 @@ Drag the timeline ruler to scrub, or focus it and use arrow keys, Home and End. 
 
 **Export Lua** downloads one clip as a module returning a GraphicsComponent table. When every frame has exactly one visible sprite, the clip references the original project texture. For overlapping sprites or empty frames, use **Save sheet** as well and import the PNG as a texture with the displayed ID (for example, `walk.sheet`). See [engine animation](../../docs/ANIMATION.md).
 
+On a visible keyframe, choose **Move**, **Scale** or **Rotate** and drag on the stage. Scale uses vertical movement and rotation follows the pointer around the sprite center. X and Y are offsets from the center in stage pixels. **Motion tween** links the current pose to the next key and selects that endpoint for editing. With no later key it creates an endpoint at least ten frames ahead. Adjacent keys get nine intermediate frames across all layers. Select the start key again to disable tweening. Transformed clips use 480 × 320 cells in the exported sheet (up to 96 frames).
+
 ## Test a project
 
 - **Play** builds the current files on disk using the project exporter and opens the game in a native window.

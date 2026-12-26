@@ -1,0 +1,21 @@
+#anim-curve {
+  &:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+  background: var(--studio-inset);
+  border-radius: var(--ui-radius);
+  padding: 8px;
+  fieldset { min-width: 0; margin: 0; padding: 0; border: none; }
+  legend { font-weight: 600; }
+  .anim-row { margin: 6px 0; }
+  svg[viewBox="0 0 264 164"] {
+    width: min(100%, 264px); touch-action: none; user-select: none;
+    path { fill: none; stroke: var(--studio-border); }
+    .guide { stroke-dasharray: 4 4; }
+    .arms { stroke: var(--studio-muted); }
+    .curve { stroke: var(--studio-accent); stroke-width: 2.5; }
+    .sample { fill: white; }
+    .handle { cursor: grab; fill: #84c9ff; stroke: var(--studio-inset); stroke-width: 2; }
+    .end { fill: #ffad85; }
+    .handle:active { cursor: grabbing; }
+  }
+  &[aria-disabled=true] .handle { pointer-events: none; }
+}

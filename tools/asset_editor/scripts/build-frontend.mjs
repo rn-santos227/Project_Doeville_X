@@ -23,6 +23,9 @@ const page = await assemble("index.html");
 // Only selected Lucide SVGs are shipped, with their license. No browser icon runtime.
 const iconRoot = new URL("../node_modules/lucide-static/", import.meta.url);
 const names = JSON.parse(await readFile(new URL("./icon-names.json", import.meta.url), "utf8"));
+for (const [, icon] of page.matchAll(/data-icon="([a-z0-9-]+)"/g)) {
+  if (!names.includes(icon)) names.push(icon);
+}
 const license = await readFile(new URL("LICENSE", iconRoot), "utf8");
 const symbols = await Promise.all(names.map(async name => {
   const svg = await readFile(new URL(`icons/${name}.svg`, iconRoot), "utf8");

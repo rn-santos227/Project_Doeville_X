@@ -2,6 +2,15 @@
   <div class="anim-row"><h2>Stage</h2>
     <button class="ui-button ui-button--small" id="anim-onion" data-icon="layers-2" aria-pressed="true">Onion skin</button>
     <button class="ui-button ui-button--small" id="anim-loop" data-icon="repeat" aria-pressed="true">Loop</button>
+    <label class="ui-field">Easing
+      <select class="ui-control ui-select" id="anim-easing" disabled>
+        <option value="linear">Linear</option>
+        <option value="ease-in">Ease in</option>
+        <option value="ease-out">Ease out</option>
+        <option value="ease-in-out">Ease in-out</option>
+      </select>
+    </label>
+    <span class="ui-help" id="anim-span"></span>
   </div>
   <div class="anim-board"><canvas id="anim-stage" width="480" height="320" aria-label="Frame preview"></canvas></div>
   <div class="anim-row">

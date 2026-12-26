@@ -1,0 +1,69 @@
+#anim-track {
+  --step: 28px;
+  --label: clamp(118px, 18vw, 172px);
+  overflow: auto;
+  max-height: 320px;
+  border: 1px solid var(--studio-border);
+  border-radius: var(--ui-radius);
+  background: var(--studio-inset);
+  .anim-grid-track {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--label) calc(var(--frames) * var(--step));
+    width: max-content;
+    min-width: 100%;
+    font: 12px var(--studio-mono);
+  }
+  .anim-label, .anim-ruler, .anim-cells {
+    display: flex;
+    align-items: center;
+    height: 36px;
+    border-bottom: 1px solid var(--studio-border);
+  }
+  .anim-label {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--studio-panel);
+    border-right: 1px solid var(--studio-border);
+    padding: 0 6px;
+    &.active { background: #304337; }
+    button:last-child { display: block; overflow: hidden; text-overflow: ellipsis; }
+  }
+  strong.anim-label, .anim-ruler { position: sticky; top: 0; z-index: 3; background: #252e30; }
+  strong.anim-label { z-index: 4; padding-left: 12px; }
+  .anim-ruler {
+    cursor: ew-resize;
+    touch-action: none;
+    user-select: none;
+    white-space: nowrap;
+    color: var(--studio-muted);
+    &:empty { padding-left: 8px; }
+    span { width: var(--step); height: 100%; text-align: center; line-height: 36px; border-right: 1px solid #394345; }
+  }
+  .anim-cells {
+    &.muted { opacity: .5; }
+    &.active { background: #25342d; }
+    button {
+      width: var(--step); height: 100%; display: grid; place-items: center;
+      background: transparent; color: var(--studio-muted);
+      border: 0; border-right: 1px solid #394345; padding: 0; cursor: pointer;
+      &:nth-child(5n) { box-shadow: inset 0 0 0 30px #ffffff08; }
+      &.exposed { background: #344741; color: var(--studio-accent); }
+      &.selected, &:hover { background: #52735a; outline: 1px solid var(--studio-accent); outline-offset: -1px; }
+      svg { width: 12px; height: 12px; }
+      &.exposed svg { fill: currentColor; }
+    }
+  }
+  .anim-head {
+    position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px;
+    background: #ff7869; pointer-events: none; z-index: 1;
+  }
+  .anim-ruler::after {
+    content: ""; position: absolute; top: 0; left: var(--cursor); transform: translateX(-50%);
+    width: 14px; height: 10px; background: #ff7869; clip-path: polygon(0 0,100% 0,100% 48%,50% 100%,0 48%);
+    pointer-events: none;
+  }
+  .anim-ruler[tabindex="-1"] { padding-left: 10px; }
+  .anim-ruler[tabindex="-1"]::after { display: none; }
+}

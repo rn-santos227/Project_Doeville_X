@@ -155,7 +155,7 @@ a { color: inherit; text-decoration: none; }
     &[aria-current="page"] { color: #ddf4d4; background: #243225; border-color: #3c523e; }
   }
 }
-.drawer-icon { flex: 0 0 20px; text-align: center; line-height: 1; }
+.drawer-icon { display: grid; place-items: center; flex: 0 0 20px; text-align: center; line-height: 1; }
 .drawer-text {
   min-width: 0;
   overflow: hidden;
@@ -202,6 +202,10 @@ a { color: inherit; text-decoration: none; }
 .project-heading { min-width: 0; }
 .breadcrumb, .project-meta { font: 12px/1.7 $mono; color: $muted; overflow-wrap: anywhere; }
 h1 { font-size: clamp(30px, 4vw, 45px); line-height: 1.15; letter-spacing: -.045em; margin: 4px 0 6px; overflow-wrap: anywhere; }
+.studio-document { display: flex; justify-content: space-between; gap: 10px; padding: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.studio-document > .ui-field { flex: 1 1 130px; max-width: 300px; }
+.studio-document .ui-row { gap: 5px; flex-wrap: wrap; }
+
 .workspace-heading { margin-bottom: 22px; }
 .workspace-heading p { color: $muted; }
 .play-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 2px; }
@@ -341,10 +345,6 @@ h2 { font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
 .request-error { margin-bottom: 14px; }
 .sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
 
-.component-grid { display: grid; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap: 14px; }
-.component-grid > .ui-stack { gap: 14px; }
-.component-grid .ui-card-header h2 { font-size: 14px; }
-.component-sample-state { min-height: 18px; }
 
 @media (max-width: 1050px) {
   .workbench { grid-template-columns: 200px minmax(0, 1fr); }

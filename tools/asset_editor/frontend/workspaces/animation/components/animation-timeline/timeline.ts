@@ -78,13 +78,13 @@ export function mountTimeline(track: HTMLElement, seek: (frame: number, layer?: 
       row.classList.toggle("muted", !layer.visible);
       let filled = false, tween = false;
       layer.keys.forEach((key, i) => {
-        if (key !== null) { filled = !!key; tween = !!key && !!key.tween; }
+        if (key !== null) { filled = !!key; if (!key || !key.spriteOnly) tween = !!key && !!key.tween; }
         const cell = document.createElement("button");
         cell.type = "button";
         cell.tabIndex = -1;
         cell.className = filled ? "exposed" : "";
         cell.classList.toggle("tween", tween);
-        const kind = key === null ? (tween ? "Motion tween" : "Hold") : key ? "Keyframe" : "Blank keyframe";
+        const kind = key === null ? (tween ? "Motion tween" : "Hold") : key ? (key.spriteOnly && tween ? "Sprite in motion tween" : "Keyframe") : "Blank keyframe";
         cell.title = layer.name + " · " + (i + 1) + " · " + kind;
         cell.setAttribute("aria-label", cell.title);
         if (key !== null) cell.append(createIcon(key ? "diamond" : "circle"));

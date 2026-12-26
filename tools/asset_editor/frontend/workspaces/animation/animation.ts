@@ -1,7 +1,9 @@
+import { paintPose } from "./components/animation-stage/motion.js";
+import { mountTransform } from "./components/animation-stage/transform.js";
 import { planExport, downloadSheet } from "./components/animation-timeline/export.js";
 import { createIcon, setButtonIcon } from "../../components/ui-icon/ui-icon.component.js";
 import { mountTimeline } from "./components/animation-timeline/timeline.js";
-import { baseLayer, composite, exposure, insertFrame, maxLayers, moveFrame, removeFrame, type Layer } from "./components/animation-timeline/model.js";
+import { baseLayer, composite, exposure, insertFrame, maxLayers, moveFrame, removeFrame, toggleTween, type Layer } from "./components/animation-timeline/model.js";
 import type { StudioProject } from "../../../shared/contracts.js";
 import { assetMediaUrl } from "../../services/studio-api.js";
 import { exportLua, frameAt, limit, sliceSheet, type Frame } from "./clip.js";
@@ -130,27 +132,40 @@ export function mountAnimation() {
     saveDraft();
   };
 
-  function draw(canvas: HTMLCanvasElement, frame: Frame, alpha = 1) {
-    if (!image) return;
-    const ctx = canvas.getContext("2d")!;
-    const scale = Math.min(canvas.width / frame.w, canvas.height / frame.h);
-    const w = Math.round(frame.w * scale), h = Math.round(frame.h * scale);
-    ctx.imageSmoothingEnabled = false;
-    ctx.globalAlpha = alpha;
-    ctx.drawImage(image, frame.x, frame.y, frame.w, frame.h,
-      Math.floor((canvas.width - w) / 2), Math.floor((canvas.height - h) / 2), w, h);
-    ctx.globalAlpha = 1;
-  }
+  const syncTransform = mountTransform(stage, (transform, commit) => {
+    const key = layers[active]!.keys[index];
+    if (!key || timer) return;
+    key.transform = transform;
+    preview();
+    if (commit) saveDraft();
+  });
+  button("tween").onclick = () => {
+    try {
+      index = toggleTween(frames, layers, active, index);
+      render();
+    } catch (error) { get("hint").textContent = (error as Error).message; }
+  };
 
   function preview() {
+    const layer = layers[active]!;
+    const key = layer.keys[index];
+    syncTransform(exposure(layer, index), !timer && layer.visible && !!key);
+    button("tween").ariaPressed = String(!!key && !!key.tween);
+    get("hint").textContent = timer ? "Playing" : !layer.visible ? "Show this layer to edit it."
+      : !key ? "Select or add a keyframe to transform a sprite."
+      : "Drag to move, drag up or down to scale, or drag around the center to rotate. Motion tween selects the end key for editing.";
+    const draw = (i: number, alpha = 1) => {
+      if (!image) return;
+      for (const pose of composite(layers, i)) paintPose(stage.getContext("2d")!, image, pose, 0, 0, stage.width, stage.height, alpha);
+    };
     stage.getContext("2d")!.clearRect(0, 0, stage.width, stage.height);
     const frame = frames[index];
     if (frame) {
       if (!timer && onion.ariaPressed === "true") {
-        for (const pose of composite(layers, index - 1)) draw(stage, pose, .28);
-        if (index + 1 < frames.length) for (const pose of composite(layers, index + 1)) draw(stage, pose, .16);
+        draw(index - 1, .28);
+        if (index + 1 < frames.length) draw(index + 1, .16);
       }
-      for (const pose of composite(layers, index)) draw(stage, pose);
+      draw(index);
     }
     timeline.position(index, active);
     get("count").textContent = frame ? `${index + 1} / ${frames.length} · ${frame.duration} ms` : "No frames";
@@ -291,7 +306,8 @@ export function mountAnimation() {
       index = frames.push({ ...cell }) - 1;
       for (const layer of layers) layer.keys.push(null);
     }
-    layers[active]!.keys[index] = { ...cell };
+    const previous = layers[active]!.keys[index];
+    layers[active]!.keys[index] = { ...(previous || {}), ...cell };
     render();
   };
   button("slice").onclick = () => {

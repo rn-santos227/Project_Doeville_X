@@ -1,0 +1,166 @@
+{
+  "version": 2,
+  "asset": "starter.robot.walk",
+  "width": 192,
+  "height": 24,
+  "w": 24,
+  "h": 24,
+  "ms": 90,
+  "name": "walk",
+  "loop": true,
+  "onion": true,
+  "index": 0,
+  "active": 0,
+  "layers": [
+    {
+      "name": "Layer 1",
+      "visible": true,
+      "keys": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 24,
+          "h": 24,
+          "duration": 90,
+          "transform": {
+            "dx": 0,
+            "dy": 0,
+            "scale": 100,
+            "angle": -3
+          },
+          "spriteOnly": false,
+          "tween": true,
+          "easing": "ease-in-out"
+        },
+        {
+          "x": 24,
+          "y": 0,
+          "w": 24,
+          "h": 24,
+          "duration": 90,
+          "spriteOnly": true
+        },
+        {
+          "x": 48,
+          "y": 0,
+          "w": 24,
+          "h": 24,
+          "duration": 90,
+          "spriteOnly": true
+        },
+        {
+          "x": 72,
+          "y": 0,
+          "w": 24,
+          "h": 24,
+          "duration": 90,
+          "spriteOnly": true
+        },
+        {
+          "x": 96,
+          "y": 0,
+          "w": 24,
+          "h": 24,
+          "duration": 90,
+          "transform": {
+            "dx": 0,
+            "dy": 0,
+            "scale": 100,
+            "angle": 3
+          },
+          "spriteOnly": false,
+          "tween": true,
+          "easing": "ease-in-out"
+        },
+        {
+          "x": 120,
+          "y": 0,
+          "w": 24,
+          "h": 24,
+          "duration": 90,
+          "spriteOnly": true
+        },
+        {
+          "x": 144,
+          "y": 0,
+          "w": 24,
+          "h": 24,
+          "duration": 90,
+          "spriteOnly": true
+        },
+        {
+          "x": 168,
+          "y": 0,
+          "w": 24,
+          "h": 24,
+          "duration": 90,
+          "transform": {
+            "dx": 0,
+            "dy": 0,
+            "scale": 100,
+            "angle": -2
+          },
+          "spriteOnly": false
+        }
+      ]
+    }
+  ],
+  "frames": [
+    {
+      "x": 0,
+      "y": 0,
+      "w": 24,
+      "h": 24,
+      "duration": 90
+    },
+    {
+      "x": 24,
+      "y": 0,
+      "w": 24,
+      "h": 24,
+      "duration": 90
+    },
+    {
+      "x": 48,
+      "y": 0,
+      "w": 24,
+      "h": 24,
+      "duration": 90
+    },
+    {
+      "x": 72,
+      "y": 0,
+      "w": 24,
+      "h": 24,
+      "duration": 90
+    },
+    {
+      "x": 96,
+      "y": 0,
+      "w": 24,
+      "h": 24,
+      "duration": 90
+    },
+    {
+      "x": 120,
+      "y": 0,
+      "w": 24,
+      "h": 24,
+      "duration": 90
+    },
+    {
+      "x": 144,
+      "y": 0,
+      "w": 24,
+      "h": 24,
+      "duration": 90
+    },
+    {
+      "x": 168,
+      "y": 0,
+      "w": 24,
+      "h": 24,
+      "duration": 90
+    }
+  ]
+}

@@ -7,6 +7,11 @@
   .anim-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .anim-row .ui-field { display: flex; align-items: center; }
   input[type=number] { width: 88px; }
+  #anim-transform { margin: 0; padding: 0; border: 0; min-width: 0; gap: 6px; }
+  #anim-stage { width: 480px; aspect-ratio: 3 / 2; background: #0002; outline: 1px dashed #a7b1ad88; }
+  #anim-stage.editable { cursor: move; touch-action: none; }
+  #anim-stage.editable[data-mode="scale"] { cursor: ns-resize; }
+  #anim-stage.editable[data-mode="rotate"] { cursor: crosshair; }
   .anim-board {
     display: grid; place-items: center; flex: 1; min-height: 180px;
     background: repeating-conic-gradient(#242c2e 0 25%, #1b2123 0 50%) 0 0 / 22px 22px;

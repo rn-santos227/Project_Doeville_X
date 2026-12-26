@@ -51,7 +51,9 @@ Choose **Animate** on a texture in the Asset Library or open **Animation**. Set 
 
 Studio autosaves one editable draft per project and texture in browser storage. Reopen the same browser, address and port to resume. **Save Animation** downloads an editable `.animation.json` file. To restore it, select the matching texture ID and image dimensions and choose **Load Animation**. Files reference the texture without embedding its pixels.
 
-**Export Lua** downloads one clip as a module returning a GraphicsComponent table. Use the returned table as the entity's GraphicsComponent or copy the table after `return` into that field. Keep the registered texture ID in the project. See [engine animation](../../docs/ANIMATION.md).
+Drag the timeline ruler to scrub, or focus it and use arrow keys, Home and End. Select a layer and frame, press **Keyframe**, then click a sprite cell to set its pose. **Hold** inserts time across all layers. **Blank key** hides a pose until the next key. **Clear key** continues the preceding pose. The eye toggles layer visibility in the preview and export. Older clips open on one layer.
+
+**Export Lua** downloads one clip as a module returning a GraphicsComponent table. When every frame has exactly one visible sprite, the clip references the original project texture. For overlapping sprites or empty frames, use **Save sheet** as well and import the PNG as a texture with the displayed ID (for example, `walk.sheet`). See [engine animation](../../docs/ANIMATION.md).
 
 ## Test a project
 

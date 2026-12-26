@@ -1,0 +1,21 @@
+#view-animation {
+  .anim-files { margin-bottom: 16px; }
+  .anim-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; margin-bottom: 16px; }
+  .ui-card { display: flex; flex-direction: column; padding: 16px; gap: 12px; min-width: 0; }
+  .anim-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .anim-row .ui-field { display: flex; align-items: center; }
+  input[type=number] { width: 88px; }
+  #anim-name { width: 148px; }
+  .anim-board {
+    display: grid; place-items: center; flex: 1; min-height: 180px;
+    background: repeating-conic-gradient(#242c2e 0 25%, #1b2123 0 50%) 0 0 / 22px 22px;
+    border-radius: var(--ui-radius);
+  }
+  canvas { display: block; image-rendering: pixelated; max-width: 100%; }
+  #anim-sheet { cursor: crosshair; max-height: 260px; }
+  #anim-track { display: flex; overflow-x: auto; padding: 6px 0; gap: 5px; min-height: 80px; }
+  #anim-track button { flex: 0 0 auto; flex-direction: column; font: 12px var(--studio-mono); }
+  #anim-track [aria-pressed=true] { border-color: var(--studio-accent); color: var(--studio-accent); }
+  #anim-count { color: var(--studio-muted); font: 12px var(--studio-mono); }
+  @media (max-width: 980px) { .anim-grid { grid-template-columns: minmax(0, 1fr); } }
+}

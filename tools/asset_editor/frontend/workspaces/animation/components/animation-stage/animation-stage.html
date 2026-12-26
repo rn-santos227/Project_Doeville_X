@@ -1,13 +1,13 @@
 <section class="ui-card">
   <div class="anim-row"><h2>Stage</h2>
-    <label class="ui-choice"><input class="ui-checkbox" type="checkbox" id="anim-onion" checked>Onion skin</label>
-    <label class="ui-choice"><input class="ui-checkbox" type="checkbox" id="anim-loop" checked>Loop</label>
+    <button class="ui-button ui-button--small" id="anim-onion" data-icon="layers-2" aria-pressed="true">Onion skin</button>
+    <button class="ui-button ui-button--small" id="anim-loop" data-icon="repeat" aria-pressed="true">Loop</button>
   </div>
   <div class="anim-board"><canvas id="anim-stage" width="480" height="320" aria-label="Frame preview"></canvas></div>
   <div class="anim-row">
-    <button class="ui-button" id="anim-prev">Previous</button>
-    <button class="ui-button ui-button--primary" id="anim-play">Play</button>
-    <button class="ui-button" id="anim-next">Next</button>
+    <button class="ui-button" id="anim-prev" data-icon="skip-back">Previous</button>
+    <button class="ui-button ui-button--primary" id="anim-play" data-icon="play">Play</button>
+    <button class="ui-button" id="anim-next" data-icon="skip-forward">Next</button>
     <span id="anim-count"></span>
   </div>
 </section>

@@ -59,6 +59,8 @@ On a visible keyframe, choose **Move**, **Scale** or **Rotate** and drag on the 
 
 Select a frame in a motion tween and choose **Easing** above the stage. **Ease in** starts slowly, **Ease out** slows near the end, and **Ease in-out** does both. **Linear** is the default. At a shared key, the selector edits the outgoing tween. The frame range beside it identifies the affected span.
 
+Choose **Custom** to edit a cubic Bézier curve. Drag the blue and orange handles or enter X1, Y1, X2 and Y2 from 0 to 1. The white marker tracks the current frame. Switching presets preserves the custom settings for that tween.
+
 ## Test a project
 
 - **Play** builds the current files on disk using the project exporter and opens the game in a native window.

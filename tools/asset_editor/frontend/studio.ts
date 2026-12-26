@@ -56,7 +56,6 @@ let currentView = "dashboard";
 let openingProject = false;
 let browsing = false;
 let folders: ProjectFolders | undefined;
-let gallery: Promise<void> | undefined;
 let paint: ReturnType<typeof import("./workspaces/pixel-art/pixel-art.js").mountPaintWorkspace> | undefined;
 let animation: ReturnType<typeof mountAnimation> | undefined;
 let paintLoading: Promise<void> | undefined;
@@ -430,12 +429,6 @@ startNavigation(view => {
   } else animation?.stop();
   if (view === "assets") renderPreview();
   else preview.querySelector("audio")?.pause();
-  if (view === "components") {
-    gallery ??= import("./workspaces/components/gallery.js").then(module => module.mountGallery()).catch(error => {
-      gallery = undefined;
-      showError(error);
-    });
-  }
   if (view === "pixel-art") {
     void ensurePaint().catch(showError);
   }

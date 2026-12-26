@@ -1,4 +1,5 @@
 @use "components/animation-timeline/timeline";
+@use "components/animation-curve/animation-curve";
 #view-animation {
   #anim-status { margin-bottom: 12px; color: var(--studio-accent); }
   h2 { font-size: 13px; }

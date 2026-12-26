@@ -2,10 +2,21 @@
   <div class="anim-row">
     <h2>Timeline</h2>
     <label class="ui-field">Frame ms<input class="ui-control" type="number" min="1" max="60000" id="anim-duration"></label>
-    <button class="ui-button" id="anim-left">Move left</button>
-    <button class="ui-button" id="anim-right">Move right</button>
-    <button class="ui-button" id="anim-copy">Duplicate</button>
-    <button class="ui-button" id="anim-remove">Remove</button>
+  </div>
+  <div class="anim-row anim-actions">
+    <button class="ui-button ui-button--small" id="anim-add-layer" data-icon="layers-2">Add layer</button>
+    <button class="ui-button ui-button--small" id="anim-up" data-icon="arrow-up">Raise layer</button>
+    <button class="ui-button ui-button--small" id="anim-down" data-icon="arrow-down">Lower layer</button>
+    <button class="ui-button ui-button--small" id="anim-delete-layer" data-icon="trash-2">Delete layer</button>
+    <button class="ui-button ui-button--small" id="anim-key" data-icon="diamond">Keyframe</button>
+    <button class="ui-button ui-button--small" id="anim-blank" data-icon="circle">Blank key</button>
+    <button class="ui-button ui-button--small" id="anim-clear" data-icon="eraser">Clear key</button>
+    <button class="ui-button ui-button--small" id="anim-hold" data-icon="plus">Hold</button>
+    <button class="ui-button ui-button--small" id="anim-left" data-icon="arrow-left">Move left</button>
+    <button class="ui-button ui-button--small" id="anim-right" data-icon="arrow-right">Move right</button>
+    <button class="ui-button ui-button--small" id="anim-copy" data-icon="copy">Duplicate frame</button>
+    <button class="ui-button ui-button--small" id="anim-remove" data-icon="trash-2">Remove frame</button>
   </div>
   <div id="anim-track" aria-label="Animation frames"></div>
+  <p class="ui-help">Drag the ruler to scrub. Select a layer and frame, then use Keyframe and click a sprite to change its pose. Double-click a layer name to rename it.</p>
 </section>

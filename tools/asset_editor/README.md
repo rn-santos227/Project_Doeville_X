@@ -57,6 +57,8 @@ Drag the timeline ruler to scrub, or focus it and use arrow keys, Home and End. 
 
 On a visible keyframe, choose **Move**, **Scale** or **Rotate** and drag on the stage. Scale uses vertical movement and rotation follows the pointer around the sprite center. X and Y are offsets from the center in stage pixels. **Motion tween** links the current pose to the next key and selects that endpoint for editing. With no later key it creates an endpoint at least ten frames ahead. Adjacent keys get nine intermediate frames across all layers. Select the start key again to disable tweening. Transformed clips use 480 × 320 cells in the exported sheet (up to 96 frames).
 
+Select a frame in a motion tween and choose **Easing** above the stage. **Ease in** starts slowly, **Ease out** slows near the end, and **Ease in-out** does both. **Linear** is the default. At a shared key, the selector edits the outgoing tween. The frame range beside it identifies the affected span.
+
 ## Test a project
 
 - **Play** builds the current files on disk using the project exporter and opens the game in a native window.

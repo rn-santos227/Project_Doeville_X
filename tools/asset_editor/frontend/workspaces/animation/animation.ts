@@ -1,5 +1,7 @@
 import { paintPose, type Easing } from "./components/animation-stage/motion.js";
 import { tweenAt } from "./components/animation-timeline/model.js";
+import { mountCurve } from "./components/animation-curve/animation-curve.js";
+import { defaultCurve } from "./components/animation-curve/bezier.js";
 import { mountTransform } from "./components/animation-stage/transform.js";
 import { planExport, downloadSheet } from "./components/animation-timeline/export.js";
 import { createIcon, setButtonIcon } from "../../components/ui-icon/ui-icon.component.js";
@@ -141,6 +143,13 @@ export function mountAnimation() {
     if (commit) saveDraft();
   });
   const easing = get<HTMLSelectElement>("easing");
+  const syncCurve = mountCurve((curve, commit) => {
+    const span = tweenAt(layers[active]!, index);
+    if (!span || easing.disabled || span.key.easing !== "custom") return;
+    span.key.curve = curve;
+    preview();
+    if (commit) saveDraft();
+  });
   easing.onchange = () => {
     const span = tweenAt(layers[active]!, index);
     if (!span || timer) return;
@@ -162,6 +171,8 @@ export function mountAnimation() {
     const span = tweenAt(layer, index);
     easing.disabled = !span || !!timer || !layer.visible;
     easing.value = span?.key.easing ?? "linear";
+    syncCurve(span?.key.easing === "custom" ? span.key.curve ?? defaultCurve : undefined,
+      span ? (index - span.start) / (span.end - span.start) : 0, easing.disabled);
     get("span").textContent = span ? `Frames ${span.start + 1}–${span.end + 1}` : "Select a tween";
     button("tween").ariaPressed = String(!!key && !!key.tween);
     get("hint").textContent = timer ? "Playing" : !layer.visible ? "Show this layer to edit it."

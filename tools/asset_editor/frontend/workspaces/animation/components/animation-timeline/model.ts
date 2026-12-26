@@ -14,7 +14,7 @@ export function baseLayer(frames: Frame[]): Layer {
 export function tweenAt(layer: Layer, index: number) {
   for (let i = index; i >= 0; i--) {
     const key = layer.keys[i];
-    if (key === null) continue;
+    if (key === null || (key && key.spriteOnly)) continue;
     if (!key) return;
     if (key.tween) {
       const end = nextKey(layer, i);
@@ -25,17 +25,41 @@ export function tweenAt(layer: Layer, index: number) {
 }
 
 export function exposure(layer: Layer, index: number): Pose | undefined {
+  const span = tweenAt(layer, index);
   for (let i = index; i >= 0; i--) {
     const key = layer.keys[i];
     if (key === null) continue;
     if (!key) return;
-    if (key.tween && i < index) {
-      const end = nextKey(layer, i);
-      const target = layer.keys[end];
-      if (target) return interpolate(key, target, (index - i) / (end - i));
+    if (span && span.start < index && index < span.end) {
+      const target = layer.keys[span.end];
+      if (target) {
+        const pose = interpolate(span.key, target, (index - span.start) / (span.end - span.start));
+        return { ...key, transform: pose.transform };
+      }
     }
     return key;
   }
+}
+
+// Connect existing poses without inserting frames or replacing their source rectangles.
+export function tweenThrough(layer: Layer, start: number, end: number) {
+  const first = layer.keys[start], last = layer.keys[end];
+  if (!first || !last || !Number.isInteger(end) || end <= start) {
+    throw new Error("Choose a later sprite key as the end frame.");
+  }
+  for (let i = start + 1; i < end; i++) {
+    const key = layer.keys[i];
+    if (key === false || (key && (key.tween || key.transform))) {
+      throw new Error("End the tween before a blank or an existing motion key.");
+    }
+  }
+  first.spriteOnly = last.spriteOnly = false;
+  first.tween = true;
+  for (let i = start + 1; i < end; i++) {
+    const key = layer.keys[i];
+    if (key) key.spriteOnly = true;
+  }
+  return end;
 }
 
 export function composite(layers: Layer[], index: number) {
@@ -74,7 +98,10 @@ export function moveFrame(frames: Frame[], layers: Layer[], index: number, targe
 }
 
 export function nextKey(layer: Layer, index: number) {
-  for (let i = index + 1; i < layer.keys.length; i++) if (layer.keys[i] !== null) return i;
+  for (let i = index + 1; i < layer.keys.length; i++) {
+    const key = layer.keys[i];
+    if (key === false || (key && !key.spriteOnly)) return i;
+  }
   return -1;
 }
 
@@ -85,6 +112,12 @@ export function toggleTween(frames: Frame[], layers: Layer[], active: number, in
   if (!start) return index;
   if (start.tween) {
     start.tween = false;
+    for (let i = index + 1; i < layer.keys.length; i++) {
+      const key = layer.keys[i];
+      if (key === null) continue;
+      if (!key || !key.spriteOnly) break;
+      delete key.spriteOnly;
+    }
     return index;
   }
   let end = nextKey(layer, index);

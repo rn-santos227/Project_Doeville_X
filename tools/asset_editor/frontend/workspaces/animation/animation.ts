@@ -1,5 +1,5 @@
-import { paintPose, type Easing } from "./components/animation-stage/motion.js";
-import { tweenAt } from "./components/animation-timeline/model.js";
+import { paintPose, type Pose, type Easing } from "./components/animation-stage/motion.js";
+import { tweenAt, tweenThrough } from "./components/animation-timeline/model.js";
 import { mountCurve } from "./components/animation-curve/animation-curve.js";
 import { defaultCurve } from "./components/animation-curve/bezier.js";
 import { mountTransform } from "./components/animation-stage/transform.js";
@@ -157,6 +157,13 @@ export function mountAnimation() {
     preview();
     saveDraft();
   };
+  const endFrame = input("end");
+  button("span-create").onclick = () => {
+    try {
+      index = tweenThrough(layers[active]!, index, endFrame.valueAsNumber - 1);
+      render();
+    } catch (error) { get("hint").textContent = (error as Error).message; }
+  };
   button("tween").onclick = () => {
     try {
       index = toggleTween(frames, layers, active, index);
@@ -167,8 +174,14 @@ export function mountAnimation() {
   function preview() {
     const layer = layers[active]!;
     const key = layer.keys[index];
-    syncTransform(exposure(layer, index), !timer && layer.visible && !!key);
     const span = tweenAt(layer, index);
+    const inside = !!span && span.start < index && index < span.end;
+    syncTransform(exposure(layer, index), !timer && layer.visible && !!key && !inside);
+    endFrame.min = String(index + 2);
+    endFrame.max = String(frames.length);
+    if (Number(endFrame.value) < index + 2 || Number(endFrame.value) > frames.length) endFrame.value = String(frames.length);
+    endFrame.disabled = button("span-create").disabled = !!timer || !key || !layer.visible ||
+      !!key.tween || inside || index >= frames.length - 1;
     easing.disabled = !span || !!timer || !layer.visible;
     easing.value = span?.key.easing ?? "linear";
     syncCurve(span?.key.easing === "custom" ? span.key.curve ?? defaultCurve : undefined,
@@ -176,6 +189,7 @@ export function mountAnimation() {
     get("span").textContent = span ? `Frames ${span.start + 1}–${span.end + 1}` : "Select a tween";
     button("tween").ariaPressed = String(!!key && !!key.tween);
     get("hint").textContent = timer ? "Playing" : !layer.visible ? "Show this layer to edit it."
+      : inside ? "Sprite pose follows the tween. Use Keyframe to split the motion here."
       : !key ? "Select or add a keyframe to transform a sprite."
       : "Drag to move, drag up or down to scale, or drag around the center to rotate. Motion tween selects the end key for editing.";
     const draw = (i: number, alpha = 1) => {
@@ -280,7 +294,14 @@ export function mountAnimation() {
   };
   button("key").onclick = () => {
     const layer = layers[active]!;
-    layer.keys[index] = { ...(exposure(layer, index) ?? frames[index]!) };
+    const span = tweenAt(layer, index);
+    const pose: Pose = { ...(exposure(layer, index) ?? frames[index]!), spriteOnly: false };
+    if (span && span.start < index && index < span.end) {
+      pose.tween = true;
+      pose.easing = span.key.easing;
+      pose.curve = span.key.curve;
+    }
+    layer.keys[index] = pose;
     render();
     picking = true;
     preview();
@@ -361,10 +382,10 @@ export function mountAnimation() {
     }
   };
 
-  function setProject({ project, revision, manifest }: StudioProject, selected?: string) {
+  function setProject({ project, revision, manifest }: StudioProject, selected?: string, cell?: {width: number; height: number}) {
     const textures = project.assets.filter(asset => asset.available && asset.type === "texture");
     const key = JSON.stringify([manifest, revision, textures]);
-    if (key === version && (!selected || selected === source.value)) return;
+    if (!cell && key === version && (!selected || selected === source.value)) return;
     version = key;
     let previous = selected ?? (projectKey === manifest ? source.value : "");
     projectKey = manifest;
@@ -411,6 +432,11 @@ export function mountAnimation() {
           status.textContent = "Draft unavailable or incompatible. Use Load Animation to open a backup.";
         }
         restore(draft);
+        if (cell && selected === asset.id && !frames.length) {
+          input("w").value = String(cell.width);
+          input("h").value = String(cell.height);
+          grid();
+        }
         ready = true;
         preview();
         button("save").disabled = button("load").disabled = false;

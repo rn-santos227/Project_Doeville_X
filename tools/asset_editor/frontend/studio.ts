@@ -26,12 +26,13 @@ const animateImage = createButton({ size: "small" });
 animateImage.textContent = "Animate";
 animateImage.hidden = true;
 editImage.after(animateImage);
-animateImage.onclick = () => {
-  if (!loaded || !selectedId) return;
+animateImage.onclick = () => { if (selectedId) openAnimation(selectedId); };
+function openAnimation(id: string, cell?: {width: number; height: number}) {
+  if (!loaded) return;
   animation ??= mountAnimation();
-  animation.setProject(loaded, selectedId);
+  animation.setProject(loaded, id, cell);
   navigate("animation");
-};
+}
 const errorBox = byId("request-error");
 const log = byId<HTMLPreElement>("playtest-log");
 const controls = document.querySelectorAll<HTMLButtonElement>("[data-action]");
@@ -403,7 +404,7 @@ function openImportLink() {
 window.addEventListener("hashchange", openImportLink);
 async function ensurePaint() {
   paintLoading ??= import("./workspaces/pixel-art/pixel-art.js").then(async module => {
-    paint = module.mountPaintWorkspace({ onSaved(data, id) {
+    paint = module.mountPaintWorkspace({ onAnimate: openAnimation, onSaved(data, id) {
       renderProject(data);
       selectedId = id; renderLibrary();
       if (currentView === "assets") renderPreview();

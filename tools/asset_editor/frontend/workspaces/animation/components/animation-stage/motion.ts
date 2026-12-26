@@ -9,13 +9,14 @@ export const curves = {
   "ease-in-out": (t: number) => t < .5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2
 };
 export type Easing = keyof typeof curves | "custom";
-export type Pose = Frame & { transform?: Transform; tween?: boolean; easing?: Easing; curve?: Curve };
+export type Pose = Frame & { transform?: Transform; tween?: boolean; spriteOnly?: boolean; easing?: Easing; curve?: Curve };
 export const identity: Transform = { dx: 0, dy: 0, scale: 100, angle: 0 };
 export const bounds = { dx: 480, dy: 320, scale: 500, angle: 3600 };
 
 export function validMotion(pose: Pose) {
   const t = pose.transform;
-  return (pose.tween === undefined || typeof pose.tween === "boolean") &&
+  return (pose.spriteOnly === undefined || typeof pose.spriteOnly === "boolean") &&
+    (pose.tween === undefined || typeof pose.tween === "boolean") &&
     (pose.easing === undefined || pose.easing === "custom" || (typeof pose.easing === "string" && Object.hasOwn(curves, pose.easing))) &&
     (pose.curve === undefined || validCurve(pose.curve)) &&
     (t === undefined || !!t && t.scale >= 1 && (Object.keys(bounds) as (keyof Transform)[])

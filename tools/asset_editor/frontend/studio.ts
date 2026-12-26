@@ -1,4 +1,5 @@
 import type { Asset, AssetType, PlaytestAction, PlaytestStatus, ProjectFolders, StudioProject } from "../shared/contracts.js";
+import { mountAnimation } from "./workspaces/animation/animation.js";
 import { createButton } from "./components/ui-button/ui-button.component.js";
 import { setButtonIcon } from "./components/ui-icon/ui-icon.component.js";
 import { createModal } from "./components/ui-modal/ui-modal.component.js";
@@ -21,6 +22,16 @@ const preview = byId("preview-stage");
 const footer = byId("preview-footer");
 const details = byId<HTMLDListElement>("asset-details");
 const editImage = setButtonIcon(byId<HTMLButtonElement>("library-edit-image"), "pencil-line", "Edit in Paint");
+const animateImage = createButton({ size: "small" });
+animateImage.textContent = "Animate";
+animateImage.hidden = true;
+editImage.after(animateImage);
+animateImage.onclick = () => {
+  if (!loaded || !selectedId) return;
+  animation ??= mountAnimation();
+  animation.setProject(loaded, selectedId);
+  navigate("animation");
+};
 const errorBox = byId("request-error");
 const log = byId<HTMLPreElement>("playtest-log");
 const controls = document.querySelectorAll<HTMLButtonElement>("[data-action]");
@@ -47,6 +58,7 @@ let browsing = false;
 let folders: ProjectFolders | undefined;
 let gallery: Promise<void> | undefined;
 let paint: ReturnType<typeof import("./workspaces/pixel-art/pixel-art.js").mountPaintWorkspace> | undefined;
+let animation: ReturnType<typeof mountAnimation> | undefined;
 let paintLoading: Promise<void> | undefined;
 const playtest = usePlaytest({ onStatus: renderStatus, onError: showError, onPendingChange: updateControls });
 
@@ -86,6 +98,7 @@ async function loadProject() {
 function renderProject(next: StudioProject) {
   const changed = next.revision !== loaded?.revision;
   loaded = next;
+  animation?.setProject(next);
   void paint?.setProject(next);
   const { project, engine, manifest } = next;
   text("drawer-project", project.title);
@@ -242,6 +255,7 @@ function pair(term: string, value: string) {
 function renderPreview() {
   const asset = loaded?.project.assets.find(entry => entry.id === selectedId);
   editImage.hidden = !asset?.available || (asset.type !== "texture" && asset.type !== "tileset");
+  animateImage.hidden = !asset?.available || asset.type !== "texture";
   selectedAsset = asset;
   details.replaceChildren();
   preview.replaceChildren();
@@ -410,6 +424,10 @@ editImage.addEventListener("click", () => {
 });
 startNavigation(view => {
   currentView = view;
+  if (view === "animation") {
+    animation ??= mountAnimation();
+    if (loaded) animation.setProject(loaded);
+  } else animation?.stop();
   if (view === "assets") renderPreview();
   else preview.querySelector("audio")?.pause();
   if (view === "components") {

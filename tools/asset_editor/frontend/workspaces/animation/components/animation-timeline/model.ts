@@ -10,6 +10,20 @@ export function baseLayer(frames: Frame[]): Layer {
   return { name: "Layer 1", visible: true, keys: frames.map(frame => ({ ...frame })) };
 }
 
+// A shared endpoint selects its outgoing tween first.
+export function tweenAt(layer: Layer, index: number) {
+  for (let i = index; i >= 0; i--) {
+    const key = layer.keys[i];
+    if (key === null) continue;
+    if (!key) return;
+    if (key.tween) {
+      const end = nextKey(layer, i);
+      if (layer.keys[end] && end >= index) return { key, start: i, end };
+    }
+    if (i !== index) return;
+  }
+}
+
 export function exposure(layer: Layer, index: number): Pose | undefined {
   for (let i = index; i >= 0; i--) {
     const key = layer.keys[i];

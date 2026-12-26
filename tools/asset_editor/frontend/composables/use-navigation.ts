@@ -1,3 +1,5 @@
+import { createIcon } from "../components/ui-icon/ui-icon.component.js";
+
 const toolDescriptions: Record<string, string> = {
   "pixel-art": "The pixel art workspace will let you draw sprites and tiles for the active project.",
   world: "The world builder will let you paint tilemaps and place entities in scenes.",
@@ -14,6 +16,9 @@ export function navigate(view: string) {
 export function startNavigation(onView: (view: string) => void) {
   const drawer = document.querySelector<HTMLElement>("#studio-drawer")!;
   const toggle = document.querySelector<HTMLButtonElement>("#drawer-toggle")!;
+  for (const slot of drawer.querySelectorAll<HTMLElement>("[data-icon]")) {
+    slot.replaceChildren(createIcon(slot.dataset.icon!));
+  }
   const links = drawer.querySelectorAll<HTMLAnchorElement>("a[data-view]");
   const sections = document.querySelectorAll<HTMLElement>(".workspace");
   const narrow = window.matchMedia("(max-width: 760px)");

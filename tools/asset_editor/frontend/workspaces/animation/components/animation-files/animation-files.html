@@ -1,0 +1,11 @@
+<div class="ui-card studio-document">
+  <label class="ui-field"><span class="sr-only">Clip name</span><input class="ui-control" id="anim-name" value="walk" maxlength="64" placeholder="Clip name"></label>
+  <div class="ui-row">
+    <button class="ui-button ui-button--primary" id="anim-save" disabled>Save Animation</button>
+    <button class="ui-button" id="anim-load" disabled>Load Animation</button>
+    <input id="anim-file" type="file" accept=".json,application/json" hidden>
+    <button class="ui-button" id="anim-export" title="Export a Lua GraphicsComponent">Export Lua</button>
+  </div>
+</div>
+<p class="ui-help" id="anim-status" role="status"></p>
+<p class="ui-error" role="alert" id="anim-error"></p>

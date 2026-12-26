@@ -1,0 +1,12 @@
+<section class="ui-card">
+  <h2>Sprite sheet</h2>
+  <label class="ui-field">Project texture<select class="ui-control ui-select" id="anim-source"></select></label>
+  <div class="anim-row">
+    <label class="ui-field">Cell W<input class="ui-control" id="anim-w" type="number" min="1"></label>
+    <label class="ui-field">Cell H<input class="ui-control" id="anim-h" type="number" min="1"></label>
+    <label class="ui-field">New ms<input class="ui-control" id="anim-ms" type="number" min="1" max="60000" value="100"></label>
+  </div>
+  <div class="anim-board"><canvas id="anim-sheet" aria-label="Click a cell to append it"></canvas></div>
+  <p class="ui-help" id="anim-info" role="status"></p>
+  <button class="ui-button" id="anim-slice">Slice all · replace timeline</button>
+</section>

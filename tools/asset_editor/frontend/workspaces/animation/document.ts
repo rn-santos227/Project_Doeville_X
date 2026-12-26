@@ -1,7 +1,10 @@
+import { maxLayers, type Layer } from "./components/animation-timeline/model.js";
 import { limit, type Frame } from "./clip.js";
 
 export interface AnimationDocument {
-  version: 1;
+  version: 1 | 2;
+  layers?: Layer[];
+  active?: number;
   asset: string;
   width: number;
   height: number;
@@ -21,7 +24,7 @@ function integer(value: number, min: number, max: number) {
 
 export function decodeAnimation(text: string): AnimationDocument {
   const doc = JSON.parse(text) as AnimationDocument;
-  if (doc?.version !== 1 || typeof doc.asset !== "string" || !doc.asset ||
+  if ((doc?.version !== 1 && doc?.version !== 2) || typeof doc.asset !== "string" || !doc.asset ||
       typeof doc.name !== "string" || doc.name.length > 64 ||
       typeof doc.loop !== "boolean" || typeof doc.onion !== "boolean" ||
       !integer(doc.width, 1, 0x7fffffff) || !integer(doc.height, 1, 0x7fffffff) ||
@@ -32,6 +35,17 @@ export function decodeAnimation(text: string): AnimationDocument {
         && integer(f.x, 0, doc.width - f.w) && integer(f.y, 0, doc.height - f.h)
         && integer(f.duration, 1, 60000))) {
     throw new Error("Invalid or unsupported animation file.");
+  }
+  if (doc.version === 1) {
+    delete doc.layers;
+    delete doc.active;
+  } else if (!Array.isArray(doc.layers) || !integer(doc.layers.length, 1, maxLayers) ||
+      !integer(doc.active!, 0, doc.layers.length - 1) || !doc.layers.every(layer =>
+        layer && typeof layer.name === "string" && layer.name.length <= 48 && typeof layer.visible === "boolean" &&
+        Array.isArray(layer.keys) && layer.keys.length === doc.frames.length && layer.keys.every(f =>
+          f === false || f === null || (f && integer(f.w, 1, doc.width) && integer(f.h, 1, doc.height) &&
+          integer(f.x, 0, doc.width - f.w) && integer(f.y, 0, doc.height - f.h) && integer(f.duration, 1, 60000))))) {
+    throw new Error("Invalid animation layers.");
   }
   return doc;
 }

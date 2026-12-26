@@ -27,23 +27,22 @@
       <div class="ui-card drawer-project"><span class="drawer-project-mark" aria-hidden="true">▣</span><div><span id="drawer-project">Opening project…</span><small>Active project</small></div></div>
       <nav aria-label="Studio navigation">
         <div class="drawer-group">
-          <a href="#dashboard" data-view="dashboard" aria-label="Dashboard" aria-current="page"><span class="drawer-icon" aria-hidden="true">▦</span><span class="drawer-text">Dashboard</span></a>
-          <button class="ui-button ui-button--quiet" type="button" data-modal-open="project-import" aria-label="Import Project" aria-haspopup="dialog" aria-controls="project-import"><span class="drawer-icon" aria-hidden="true">＋</span><span class="drawer-text">Import Project</span></button>
-          <a href="#components" data-view="components" aria-label="Components"><span class="drawer-icon" aria-hidden="true">◫</span><span class="drawer-text">Components</span></a>
+          <a href="#dashboard" data-view="dashboard" aria-label="Dashboard" aria-current="page"><span class="drawer-icon" data-icon="layout-dashboard" aria-hidden="true"></span><span class="drawer-text">Dashboard</span></a>
+          <button class="ui-button ui-button--quiet" type="button" data-modal-open="project-import" aria-label="Import Project" aria-haspopup="dialog" aria-controls="project-import"><span class="drawer-icon" data-icon="folder-open" aria-hidden="true"></span><span class="drawer-text">Import Project</span></button>
         </div>
         <div class="drawer-group">
           <p class="drawer-label">Tools</p>
-          <a href="#assets" data-view="assets" aria-label="Asset Library"><span class="drawer-icon" aria-hidden="true">▧</span><span class="drawer-text">Asset Library</span></a>
-          <a href="#pixel-art" data-view="pixel-art" aria-label="Pixel Art"><span class="drawer-icon" aria-hidden="true">◆</span><span class="drawer-text">Pixel Art</span></a>
-          <a href="#animation" data-view="animation" aria-label="Animation"><span class="drawer-icon" aria-hidden="true">▤</span><span class="drawer-text">Animation</span></a>
-          <a href="#world" data-view="world" data-tool="World Builder" aria-label="World Builder"><span class="drawer-icon" aria-hidden="true">⊞</span><span class="drawer-text">World Builder</span></a>
-          <a href="#dialogue" data-view="dialogue" data-tool="Dialogue Storyboard" aria-label="Dialogue Storyboard"><span class="drawer-icon" aria-hidden="true">□</span><span class="drawer-text">Dialogue Storyboard</span></a>
-          <a href="#music" data-view="music" data-tool="Music Scores" aria-label="Music Scores"><span class="drawer-icon" aria-hidden="true">♪</span><span class="drawer-text">Music Scores</span></a>
-          <a href="#lua" data-view="lua" data-tool="Lua Editor" aria-label="Lua Editor"><span class="drawer-icon" aria-hidden="true">‹›</span><span class="drawer-text">Lua Editor</span></a>
-          <a href="#ai" data-view="ai" data-tool="AI Assistance" aria-label="AI Assistance"><span class="drawer-icon" aria-hidden="true">✧</span><span class="drawer-text">AI Assistance</span></a>
+          <a href="#assets" data-view="assets" aria-label="Asset Library"><span class="drawer-icon" data-icon="images" aria-hidden="true"></span><span class="drawer-text">Asset Library</span></a>
+          <a href="#pixel-art" data-view="pixel-art" aria-label="Pixel Art Editor"><span class="drawer-icon" data-icon="paintbrush" aria-hidden="true"></span><span class="drawer-text">Pixel Art Editor</span></a>
+          <a href="#animation" data-view="animation" aria-label="Animation Studio"><span class="drawer-icon" data-icon="clapperboard" aria-hidden="true"></span><span class="drawer-text">Animation Studio</span></a>
+          <a href="#world" data-view="world" data-tool="World Builder" aria-label="World Builder"><span class="drawer-icon" data-icon="map" aria-hidden="true"></span><span class="drawer-text">World Builder</span></a>
+          <a href="#dialogue" data-view="dialogue" data-tool="Dialogue Storyboard" aria-label="Dialogue Storyboard"><span class="drawer-icon" data-icon="messages-square" aria-hidden="true"></span><span class="drawer-text">Dialogue Storyboard</span></a>
+          <a href="#music" data-view="music" data-tool="Music Scores" aria-label="Music Scores"><span class="drawer-icon" data-icon="music" aria-hidden="true"></span><span class="drawer-text">Music Scores</span></a>
+          <a href="#lua" data-view="lua" data-tool="Lua Editor" aria-label="Lua Editor"><span class="drawer-icon" data-icon="file-code" aria-hidden="true"></span><span class="drawer-text">Lua Editor</span></a>
+          <a href="#ai" data-view="ai" data-tool="AI Assistance" aria-label="AI Assistance"><span class="drawer-icon" data-icon="sparkles" aria-hidden="true"></span><span class="drawer-text">AI Assistance</span></a>
         </div>
         <div class="drawer-group">
-          <a href="#playtest" data-view="playtest" aria-label="Playtest"><span class="drawer-icon" aria-hidden="true">▷</span><span class="drawer-text">Playtest</span></a>
+          <a href="#playtest" data-view="playtest" aria-label="Playtest"><span class="drawer-icon" data-icon="play" aria-hidden="true"></span><span class="drawer-text">Playtest</span></a>
         </div>
       </nav>
     </aside>
@@ -57,12 +56,10 @@
       <!-- include:workspaces/animation/animation.html -->
       <!-- include:workspaces/playtest/playtest.html -->
       <!-- include:workspaces/tool-placeholder/tool-placeholder.html -->
-      <!-- include:workspaces/components/gallery.html -->
     </main>
     </div>
 
     <!-- include:components/ui-modal/ui-modal.component.html -->
     <!-- include:workspaces/project-import/project-import.html -->
-    <!-- include:workspaces/components/example-dialog.html -->
   </body>
 </html>

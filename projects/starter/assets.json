@@ -20,6 +20,11 @@
       "source": "artwork/robot.png",
       "sha256": "c0334736230899330b8a8c139a11853c0fae6cb230898d3b55bcad684bde182a"
     },
+    "starter.robot.walk": {
+      "type": "texture",
+      "source": "artwork/studio/starter.robot.walk-0919977242cf44f98a0b566608320125.png",
+      "sha256": "8d1b2f1ebde524378e2f28ec4c3b12c2e5ed3a120275f188b909fbfbe1adb5fe"
+    },
     "starter.theme": {
       "type": "music",
       "source": "audio/theme.wav",

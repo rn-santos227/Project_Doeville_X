@@ -1,20 +1,29 @@
 import type { Frame } from "../../clip.js";
 
 export interface Transform { dx: number; dy: number; scale: number; angle: number }
-export type Pose = Frame & { transform?: Transform; tween?: boolean };
+export const curves = {
+  linear: (t: number) => t,
+  "ease-in": (t: number) => t * t,
+  "ease-out": (t: number) => 1 - (1 - t) ** 2,
+  "ease-in-out": (t: number) => t < .5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2
+};
+export type Easing = keyof typeof curves;
+export type Pose = Frame & { transform?: Transform; tween?: boolean; easing?: Easing };
 export const identity: Transform = { dx: 0, dy: 0, scale: 100, angle: 0 };
 export const bounds = { dx: 480, dy: 320, scale: 500, angle: 3600 };
 
 export function validMotion(pose: Pose) {
   const t = pose.transform;
   return (pose.tween === undefined || typeof pose.tween === "boolean") &&
+    (pose.easing === undefined || (typeof pose.easing === "string" && Object.hasOwn(curves, pose.easing))) &&
     (t === undefined || !!t && t.scale >= 1 && (Object.keys(bounds) as (keyof Transform)[])
       .every(k => Number.isFinite(t[k]) && Math.abs(t[k]) <= bounds[k]));
 }
 
 export function interpolate(start: Pose, end: Pose, ratio: number): Pose {
   const a = start.transform ?? identity, b = end.transform ?? identity;
-  const mix = (k: keyof Transform) => a[k] + (b[k] - a[k]) * ratio;
+  const progress = curves[start.easing ?? "linear"](ratio);
+  const mix = (k: keyof Transform) => a[k] + (b[k] - a[k]) * progress;
   return { ...start, transform: { dx: mix("dx"), dy: mix("dy"), scale: mix("scale"), angle: mix("angle") } };
 }
 

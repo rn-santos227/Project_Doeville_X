@@ -1,4 +1,5 @@
-import { paintPose } from "./components/animation-stage/motion.js";
+import { paintPose, type Easing } from "./components/animation-stage/motion.js";
+import { tweenAt } from "./components/animation-timeline/model.js";
 import { mountTransform } from "./components/animation-stage/transform.js";
 import { planExport, downloadSheet } from "./components/animation-timeline/export.js";
 import { createIcon, setButtonIcon } from "../../components/ui-icon/ui-icon.component.js";
@@ -139,6 +140,14 @@ export function mountAnimation() {
     preview();
     if (commit) saveDraft();
   });
+  const easing = get<HTMLSelectElement>("easing");
+  easing.onchange = () => {
+    const span = tweenAt(layers[active]!, index);
+    if (!span || timer) return;
+    span.key.easing = easing.value as Easing;
+    preview();
+    saveDraft();
+  };
   button("tween").onclick = () => {
     try {
       index = toggleTween(frames, layers, active, index);
@@ -150,6 +159,10 @@ export function mountAnimation() {
     const layer = layers[active]!;
     const key = layer.keys[index];
     syncTransform(exposure(layer, index), !timer && layer.visible && !!key);
+    const span = tweenAt(layer, index);
+    easing.disabled = !span || !!timer || !layer.visible;
+    easing.value = span?.key.easing ?? "linear";
+    get("span").textContent = span ? `Frames ${span.start + 1}–${span.end + 1}` : "Select a tween";
     button("tween").ariaPressed = String(!!key && !!key.tween);
     get("hint").textContent = timer ? "Playing" : !layer.visible ? "Show this layer to edit it."
       : !key ? "Select or add a keyframe to transform a sprite."

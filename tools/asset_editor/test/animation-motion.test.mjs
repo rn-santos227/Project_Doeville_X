@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { sliceSheet } from "../dist/frontend/workspaces/animation/clip.js";
-import { baseLayer, exposure, toggleTween, tweenAt } from "../dist/frontend/workspaces/animation/components/animation-timeline/model.js";
+import { baseLayer, exposure, toggleTween, tweenAt, tweenThrough } from "../dist/frontend/workspaces/animation/components/animation-timeline/model.js";
 import { planExport } from "../dist/frontend/workspaces/animation/components/animation-timeline/export.js";
 import { validMotion } from "../dist/frontend/workspaces/animation/components/animation-stage/motion.js";
 import { bezier } from "../dist/frontend/workspaces/animation/components/animation-curve/bezier.js";
@@ -11,6 +11,22 @@ const starter = new URL("../../../projects/starter/", import.meta.url);
 const robot = JSON.parse(readFileSync(new URL("assets.json", starter))).assets["starter.robot"];
 const png = readFileSync(new URL(robot.source, starter));
 const cells = sliceSheet(png.readUInt32BE(16), png.readUInt32BE(20), 24, 24, 100);
+
+test("a walking tween retains all eight source cells and original timing", () => {
+  const frames = sliceSheet(192,24,24,24,90);
+  const layer = baseLayer(frames);
+  tweenThrough(layer,0,4);
+  tweenThrough(layer,4,7);
+  layer.keys[4].transform = { dx:0, dy:0, scale:100, angle:7 };
+  const sheet = planExport(frames,[layer],"starter.robot.walk","walk").sheet;
+  assert.deepEqual(sheet.poses.map(([pose]) => pose.x),frames.map(f=>f.x));
+  assert.equal(exposure(layer,2).transform.angle,3.5);
+  assert.equal(tweenAt(layer,6).start,4);
+  assert.equal(frames.reduce((t,f)=>t+f.duration,0),720);
+  toggleTween(frames,[layer],0,0);
+  assert.equal(exposure(layer,2).transform,undefined);
+  assert.equal(tweenAt(layer,6).start,4);
+});
 
 test("custom robot curve matches browser positions and baked frames", () => {
   const frames = cells.slice(0, 1);

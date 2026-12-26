@@ -1,3 +1,4 @@
+import { validMotion } from "./components/animation-stage/motion.js";
 import { maxLayers, type Layer } from "./components/animation-timeline/model.js";
 import { limit, type Frame } from "./clip.js";
 
@@ -43,7 +44,7 @@ export function decodeAnimation(text: string): AnimationDocument {
       !integer(doc.active!, 0, doc.layers.length - 1) || !doc.layers.every(layer =>
         layer && typeof layer.name === "string" && layer.name.length <= 48 && typeof layer.visible === "boolean" &&
         Array.isArray(layer.keys) && layer.keys.length === doc.frames.length && layer.keys.every(f =>
-          f === false || f === null || (f && integer(f.w, 1, doc.width) && integer(f.h, 1, doc.height) &&
+          f === false || f === null || (f && validMotion(f) && integer(f.w, 1, doc.width) && integer(f.h, 1, doc.height) &&
           integer(f.x, 0, doc.width - f.w) && integer(f.y, 0, doc.height - f.h) && integer(f.duration, 1, 60000))))) {
     throw new Error("Invalid animation layers.");
   }

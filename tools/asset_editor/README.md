@@ -45,6 +45,14 @@ Open **Components** in the drawer to preview shared controls. The [component ref
 
 The root package keeps one dependency lockfile. `npm run build` builds both sides, or use `npm run build:frontend` or `npm run build:server` separately. `npm start` runs the Node server and serves the files produced in `dist/frontend/`.
 
+## Animate a texture
+
+Choose **Animate** on a texture in the Asset Library or open **Animation**. Set cell width and height in pixels and the default frame duration in milliseconds. Click cells in order or slice all complete cells from left to right, top to bottom. Select thumbnails to edit timing, duplicate, reorder or remove frames. Onion skin overlays adjacent poses while paused.
+
+Studio autosaves one editable draft per project and texture in browser storage. Reopen the same browser, address and port to resume. **Save Animation** downloads an editable `.animation.json` file. To restore it, select the matching texture ID and image dimensions and choose **Load Animation**. Files reference the texture without embedding its pixels.
+
+**Export Lua** downloads one clip as a module returning a GraphicsComponent table. Use the returned table as the entity's GraphicsComponent or copy the table after `return` into that field. Keep the registered texture ID in the project. See [engine animation](../../docs/ANIMATION.md).
+
 ## Test a project
 
 - **Play** builds the current files on disk using the project exporter and opens the game in a native window.

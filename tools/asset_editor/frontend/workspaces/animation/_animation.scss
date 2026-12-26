@@ -1,3 +1,4 @@
+@use "components/animation-timeline/timeline";
 #view-animation {
   #anim-status { margin-bottom: 12px; color: var(--studio-accent); }
   h2 { font-size: 13px; }
@@ -13,9 +14,8 @@
   }
   canvas { display: block; image-rendering: pixelated; max-width: 100%; }
   #anim-sheet { cursor: crosshair; max-height: 260px; }
-  #anim-track { display: flex; overflow-x: auto; padding: 6px 0; gap: 5px; min-height: 80px; }
-  #anim-track button { flex: 0 0 auto; flex-direction: column; font: 12px var(--studio-mono); }
-  #anim-track [aria-pressed=true] { border-color: var(--studio-accent); color: var(--studio-accent); }
+  .ui-button[aria-pressed=true] { color: var(--studio-accent); background: #304337; border-color: #62865d; }
+  .anim-actions { gap: 5px; }
   #anim-count { color: var(--studio-muted); font: 12px var(--studio-mono); }
   @media (max-width: 980px) { .anim-grid { grid-template-columns: minmax(0, 1fr); } }
 }

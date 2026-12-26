@@ -14,6 +14,7 @@
 @use "../components/ui-modal/ui-modal.component" as ui-modal;
 @use "../components/ui-icon/ui-icon.component" as ui-icon;
 @use "../workspaces/pixel-art/pixel-art";
+@use "../workspaces/animation/animation";
 $drawer-motion: 260ms cubic-bezier(.22, 1, .36, 1);
 
 * { box-sizing: border-box; }

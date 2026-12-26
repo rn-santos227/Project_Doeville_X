@@ -1,3 +1,4 @@
+import { mountHistory } from "./components/animation-history/animation-history.js";
 import { paintPose, type Pose, type Easing } from "./components/animation-stage/motion.js";
 import { tweenAt, tweenThrough } from "./components/animation-timeline/model.js";
 import { mountCurve } from "./components/animation-curve/animation-curve.js";
@@ -21,6 +22,11 @@ export function mountAnimation() {
   const sheet = get<HTMLCanvasElement>("sheet");
   const stage = get<HTMLCanvasElement>("stage");
   const track = get("track");
+  const history = mountHistory(track.closest<HTMLElement>(".workspace")!, text => {
+    restore(decodeAnimation(text));
+    get("error").textContent = "";
+    saveDraft(true);
+  });
   const duration = input("duration");
   const loop = button("loop");
   const onion = button("onion");
@@ -37,7 +43,7 @@ export function mountAnimation() {
     index = i;
     picking = false;
     stop();
-    saveDraft();
+    saveDraft(true);
   }, n => {
     layers[n]!.visible = !layers[n]!.visible;
     render();
@@ -67,7 +73,7 @@ export function mountAnimation() {
     return text;
   }
 
-  function saveDraft() {
+  function saveDraft(navigation = false, group?: string) {
     if (!ready) return;
     let text: string;
     try { text = serialize(); }
@@ -75,6 +81,7 @@ export function mountAnimation() {
       status.textContent = "Check cell sizes and timing to resume autosave.";
       return;
     }
+    history.save(text, navigation, group);
     try {
       localStorage.setItem(draftKey(projectKey, source.value), text);
       localStorage.setItem(draftKey(projectKey, ""), source.value);
@@ -128,7 +135,7 @@ export function mountAnimation() {
       if (target === image) status.textContent = error instanceof SyntaxError ? "Invalid animation JSON." : (error as Error).message;
     }
   };
-  input("name").oninput = saveDraft;
+  input("name").oninput = () => saveDraft(false, "name");
   for (const toggle of [loop, onion]) toggle.onclick = () => {
     toggle.ariaPressed = String(toggle.ariaPressed !== "true");
     preview();
@@ -258,7 +265,7 @@ export function mountAnimation() {
       picking = false;
       index = (index + step + frames.length) % frames.length;
       stop();
-      saveDraft();
+      saveDraft(true);
     };
     button(step < 0 ? "left" : "right").onclick = () => {
       moveFrame(frames, layers, index, index + step);
@@ -336,7 +343,7 @@ export function mountAnimation() {
     }
     button("slice").disabled = !cells.length;
   }
-  for (const id of ["w", "h", "ms"]) input(id).oninput = () => { grid(); saveDraft(); };
+  for (const id of ["w", "h", "ms"]) input(id).oninput = () => { grid(); saveDraft(false, id); };
   sheet.onclick = event => {
     if (!image || !cells.length) return;
     if (!picking && frames.length >= limit) {
@@ -396,6 +403,7 @@ export function mountAnimation() {
     source.disabled = !textures.length;
     function load() {
       ready = false;
+      history.reset();
       button("save").disabled = button("load").disabled = true;
       status.textContent = "";
       image = undefined;
@@ -432,12 +440,14 @@ export function mountAnimation() {
           status.textContent = "Draft unavailable or incompatible. Use Load Animation to open a backup.";
         }
         restore(draft);
+        history.reset(serialize());
         if (cell && selected === asset.id && !frames.length) {
           input("w").value = String(cell.width);
           input("h").value = String(cell.height);
           grid();
         }
         ready = true;
+        if (cell && selected === asset.id && !frames.length) saveDraft(true);
         preview();
         button("save").disabled = button("load").disabled = false;
       };

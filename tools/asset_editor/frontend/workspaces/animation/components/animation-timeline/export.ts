@@ -1,12 +1,14 @@
+import { paintPose } from "../animation-stage/motion.js";
 import type { Frame } from "../../clip.js";
 import { composite, type Layer } from "./model.js";
 
 export function planExport(frames: Frame[], layers: Layer[], asset: string, name: string) {
   const poses = frames.map((_, i) => composite(layers, i));
-  const packed = poses.some(row => row.length !== 1);
+  const motion = poses.some(row => row.some(pose => pose.transform !== undefined || pose.tween));
+  const packed = motion || poses.some(row => row.length !== 1);
   if (!packed) return { asset, frames: frames.map(({ duration }, i) => ({ ...poses[i]![0]!, duration })), sheet: null };
-  const w = Math.max(...frames.map(f => f.w), ...poses.flat().map(f => f.w));
-  const h = Math.max(...frames.map(f => f.h), ...poses.flat().map(f => f.h));
+  const w = motion ? 480 : Math.max(...frames.map(f => f.w), ...poses.flat().map(f => f.w));
+  const h = motion ? 320 : Math.max(...frames.map(f => f.h), ...poses.flat().map(f => f.h));
   const columns = Math.min(frames.length, Math.floor(4096 / w));
   const height = Math.ceil(frames.length / columns) * h;
   if (!columns || height > 4096) throw new Error("Combined sheet exceeds 4096 px. Reduce cell size or frame count.");
@@ -27,10 +29,7 @@ export function downloadSheet(plan: ReturnType<typeof planExport>, image: HTMLIm
   plan.sheet.poses.forEach((poses, i) => {
     const { x, y, w, h } = plan.frames[i]!;
     for (const pose of poses) {
-      const scale = Math.min(w / pose.w, h / pose.h);
-      const dw = Math.round(pose.w * scale), dh = Math.round(pose.h * scale);
-      ctx.drawImage(image, pose.x, pose.y, pose.w, pose.h,
-        x + Math.floor((w - dw) / 2), y + Math.floor((h - dh) / 2), dw, dh);
+      paintPose(ctx, image, pose, x, y, w, h);
     }
   });
   const link = document.createElement("a");

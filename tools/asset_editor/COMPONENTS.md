@@ -1,6 +1,6 @@
 # Studio components
 
-Open **Components** in the studio drawer to try the live examples. Studio controls use native HTML so forms retain keyboard navigation, labels, validation, and submission behavior.
+Studio controls use native HTML so forms retain keyboard navigation, labels, validation, and submission behavior.
 
 | Component | Markup and styles |
 | --- | --- |
@@ -22,7 +22,7 @@ Add a drawer link in `frontend/index.html` and put the matching workspace in `fr
 ```html
 <!-- In the drawer's Tools group -->
 <a href="#sprite-settings" data-view="sprite-settings" aria-label="Sprite Settings">
-  <span class="drawer-icon" aria-hidden="true">◆</span>
+  <span class="drawer-icon" data-icon="pencil" aria-hidden="true"></span>
   <span class="drawer-text">Sprite Settings</span>
 </a>
 

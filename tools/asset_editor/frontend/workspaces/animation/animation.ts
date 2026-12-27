@@ -1,5 +1,7 @@
+import { mountClips } from "./components/animation-clips/animation-clips.js";
 import { mountHistory } from "./components/animation-history/animation-history.js";
-import { paintPose, type Pose, type Easing } from "./components/animation-stage/motion.js";
+import { paintPose } from "./components/animation-stage/paint-pose.js";
+import type { Pose, Easing } from "./components/animation-stage/motion.js";
 import { tweenAt, tweenThrough } from "./components/animation-timeline/model.js";
 import { mountCurve } from "./components/animation-curve/animation-curve.js";
 import { defaultCurve } from "./components/animation-curve/bezier.js";
@@ -25,6 +27,7 @@ export function mountAnimation() {
   const history = mountHistory(track.closest<HTMLElement>(".workspace")!, text => {
     restore(decodeAnimation(text));
     get("error").textContent = "";
+    clips.sync(text);
     saveDraft(true);
   });
   const duration = input("duration");
@@ -61,6 +64,11 @@ export function mountAnimation() {
   const file = input("file");
   let projectKey = "";
   let ready = false;
+  const clips = mountClips({ serialize, stop, replace(doc) {
+    restore(doc);
+    get("error").textContent = "";
+    saveDraft();
+  } });
 
   function serialize() {
     const doc: AnimationDocument = {
@@ -82,12 +90,13 @@ export function mountAnimation() {
       return;
     }
     history.save(text, navigation, group);
+    if (!navigation) clips.sync(text);
     try {
       localStorage.setItem(draftKey(projectKey, source.value), text);
       localStorage.setItem(draftKey(projectKey, ""), source.value);
       status.textContent = "Draft saved in this browser";
     } catch {
-      status.textContent = "Browser storage unavailable. Use Save Animation.";
+      status.textContent = "Browser storage unavailable. Use Download clip.";
     }
   }
 
@@ -403,6 +412,7 @@ export function mountAnimation() {
     source.disabled = !textures.length;
     function load() {
       ready = false;
+      clips.reset();
       history.reset();
       button("save").disabled = button("load").disabled = true;
       status.textContent = "";
@@ -437,7 +447,7 @@ export function mountAnimation() {
           localStorage.setItem(draftKey(manifest, ""), asset.id);
           status.textContent = draft ? "Draft restored" : "Changes autosave in this browser";
         } catch {
-          status.textContent = "Draft unavailable or incompatible. Use Load Animation to open a backup.";
+          status.textContent = "Draft unavailable or incompatible. Use Load file to open a backup.";
         }
         restore(draft);
         history.reset(serialize());
@@ -447,6 +457,7 @@ export function mountAnimation() {
           grid();
         }
         ready = true;
+        clips.connect(asset.id, revision, !draft && !cell);
         if (cell && selected === asset.id && !frames.length) saveDraft(true);
         preview();
         button("save").disabled = button("load").disabled = false;

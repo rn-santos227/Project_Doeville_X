@@ -51,7 +51,9 @@ Use the toolbar arrows or Ctrl/Cmd+Z to undo and Ctrl/Cmd+Shift+Z or Ctrl+Y to r
 
 Choose **Animate** on a texture in the Asset Library or open **Animation**. Set cell width and height in pixels and the default frame duration in milliseconds. Click cells in order or slice all complete cells from left to right, top to bottom. Select thumbnails to edit timing, duplicate, reorder or remove frames. Onion skin overlays adjacent poses while paused.
 
-Studio autosaves one editable draft per project and texture in browser storage. Reopen the same browser, address and port to resume. **Save Animation** downloads an editable `.animation.json` file. To restore it, select the matching texture ID and image dimensions and choose **Load Animation**. Files reference the texture without embedding its pixels.
+Use **New clip** for an empty timeline or **Duplicate** to start from the current animation. Enter a unique name such as `walk_left` and choose **Save to Project**. Each texture has a library in `animations/texture-<asset-id>.clips.json`. A different name adds a clip. Saving with an existing name updates that clip after confirmation. Use **Project clips** to switch and **Refresh** to pick up changes from another editor. Lua export still operates on the selected clip.
+
+Studio autosaves one draft per project and texture in browser storage. Reopen the same browser, address and port to resume. **Download clip** downloads an editable `.animation.json` file. To restore it, select the matching texture ID and image dimensions and choose **Load file**. Files reference the texture without embedding its pixels.
 
 Drag the timeline ruler to scrub, or focus it and use arrow keys, Home and End. Select a layer and frame, press **Keyframe**, then click a sprite cell to set its pose. **Hold** inserts time across all layers. **Blank key** hides a pose until the next key. **Clear key** continues the preceding pose. The eye toggles layer visibility in the preview and export. Older clips open on one layer.
 

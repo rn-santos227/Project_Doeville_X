@@ -1,3 +1,4 @@
+import type { AnimationDocument } from "../workspaces/animation/document.js";
 import type { PlaytestAction, PlaytestStatus, ProjectFolders, StudioProject } from "../../shared/contracts.js";
 
 async function request<T>(route: string, options?: RequestInit): Promise<T> {
@@ -12,6 +13,14 @@ function postProject<T>(route: string, path?: string) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(path === undefined ? {} : { path }),
+  });
+}
+
+export function projectClips(id: string, revision: number, text?: string, token = "") {
+  return request<{ clips: AnimationDocument[]; token: string }>("/api/animations?asset=" + encodeURIComponent(id), {
+    method: text ? "POST" : "GET",
+    headers: { "Content-Type": "application/json", "X-Studio-Project": String(revision), "X-Clip-Version": token },
+    body: text
   });
 }
 

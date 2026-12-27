@@ -1,0 +1,11 @@
+.anim-project-clips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px;
+  margin-bottom: 8px;
+  .ui-field { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  select { width: 170px; }
+  .ui-help { flex: 1 1 160px; overflow-wrap: anywhere; }
+}

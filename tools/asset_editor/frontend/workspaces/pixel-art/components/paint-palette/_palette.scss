@@ -1,0 +1,14 @@
+.palette-picker, .palette-row { display: flex; gap: 8px; align-items: end; }
+.palette-picker select, .palette-row .ui-field, .palette-row > select { min-width: 0; flex: 1; }
+.palette-editor {
+  display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr);
+  .palette-row { flex-wrap: wrap; }
+  .ui-field .ui-control { width: 100%; min-width: 0; }
+  input[type=color] { width: 46px; height: 32px; padding: 2px; cursor: pointer; }
+  #paint-palette-hex { width: 88px; }
+  .paint-palette { grid-template-columns: repeat(12, minmax(0, 1fr)); padding: 4px; max-height: 160px; overflow: auto; }
+  .paint-swatch[aria-pressed=true] { outline: 2px solid var(--studio-accent); outline-offset: 1px; }
+  summary { cursor: pointer; font-size: 13px; }
+  [data-error=true] { color: #ff9586; }
+}
+#paint-palette { max-height: 205px; overflow: auto; }

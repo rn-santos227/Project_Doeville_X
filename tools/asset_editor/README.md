@@ -47,6 +47,8 @@ The root package keeps one dependency lockfile. `npm run build` builds both side
 
 ## Animate a texture
 
+Select a timeline frame and choose **Frame events**. Add up to 16 named events with optional text values, such as `footstep` and `left`. Apply to flag the ruler, then save the clip to the project. Duplicate copies events, while Hold adds no events. Playback shows the last events and emits a bubbling `animation-frame-event` for each entry with a one-based frame number, name and optional value. Scrubbing only previews the selection. Lua exports ordered `events` tables for game code to handle.
+
 Select a visible layer and frame, then open **Pivot & hitboxes**. Click the sprite to place the rotation and scale pivot. Choose **Draw box** and drag to add up to 16 body, hurt or attack boxes. Adjust the selected guide in source pixels. Apply updates the draft, then **Save to Project** stores the clip. **Show guides** toggles the preview overlay. Lua exports frame-local pixel coordinates. Combined sheets use the first visible guided layer’s pivot and axis-aligned bounds for all visible boxes. Runtime collision handling is separate.
 
 Set cell sizes that divide the texture evenly and open **Manage sprites**. Add blank or duplicate inserts after the selection. Earlier and Later move cells. **Apply sheet** saves every layer, updates saved project clips and the active browser draft, and resets timeline history. Multi-row sheets pad the final row with transparent cells. Remove references before deleting a used sprite. Re-export external files after layout changes.

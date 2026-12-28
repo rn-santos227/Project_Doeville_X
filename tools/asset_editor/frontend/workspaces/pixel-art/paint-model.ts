@@ -58,12 +58,16 @@ export function pastePixels(art: Artwork, region: PixelRegion, x: number, y: num
   }
 }
 export function sprayPixels(art: Artwork, x: number, y: number, size: number, color: Color, clip?: Box, random = Math.random) {
-  const pixels = currentLayer(art).pixels, radius = Math.max(0, (size - 1) / 2);
+  const pixels = currentLayer(art).pixels;
+  sprayPattern(x, y, size, (px, py) => putPixel(art, pixels, px, py, color, clip), random);
+}
+export function sprayPattern(x: number, y: number, size: number, plot: (x: number, y: number) => void, random = Math.random) {
+  const radius = Math.max(0, (size - 1) / 2);
   const count = Math.max(1, Math.ceil(size * size / 24));
   for (let i = 0; i < count; i++) {
     const angle = random() * Math.PI * 2, distance = Math.sqrt(random()) * radius;
     const dx = Math.round(Math.cos(angle) * distance), dy = Math.round(Math.sin(angle) * distance);
-    putPixel(art, pixels, x + dx, y + dy, color, clip);
+    plot(x + dx, y + dy);
   }
 }
 

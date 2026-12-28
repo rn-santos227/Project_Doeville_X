@@ -29,7 +29,7 @@ editImage.after(animateImage);
 animateImage.onclick = () => { if (selectedId) openAnimation(selectedId); };
 function openAnimation(id: string, cell?: {width: number; height: number}) {
   if (!loaded) return;
-  animation ??= mountAnimation(editAnimationFrame);
+  animation ??= mountAnimation(renderProject, editAnimationFrame);
   animation.setProject(loaded, id, cell);
   navigate("animation");
 }
@@ -432,7 +432,7 @@ editImage.addEventListener("click", () => {
 startNavigation(view => {
   currentView = view;
   if (view === "animation") {
-    animation ??= mountAnimation(editAnimationFrame);
+    animation ??= mountAnimation(renderProject, editAnimationFrame);
     if (loaded) animation.setProject(loaded);
   } else animation?.stop();
   if (view === "assets") renderPreview();

@@ -1,0 +1,10 @@
+.guide-editor {
+  display: grid; gap: 12px;
+  .guide-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ui-field { flex: 1; min-width: 58px; }
+  .ui-control { width: 100%; min-width: 0; }
+  select.ui-control { width: auto; }
+  canvas { display: block; width: min(100%, 400px); margin: auto; touch-action: none; cursor: crosshair;
+    background: repeating-conic-gradient(#8883 0 25%, #9993 0 50%) 0 / 16px 16px; }
+  button[aria-pressed=true] { outline: 1px solid var(--studio-accent); color: var(--studio-accent); }
+}

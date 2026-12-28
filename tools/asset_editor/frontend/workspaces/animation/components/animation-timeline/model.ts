@@ -8,7 +8,7 @@ export interface Layer { name: string; visible: boolean; keys: Key[]; guides?: (
 export const maxLayers = 16;
 
 export function baseLayer(frames: Frame[]): Layer {
-  return { name: "Layer 1", visible: true, keys: frames.map(frame => ({ ...frame })) };
+  return { name: "Layer 1", visible: true, keys: frames.map(({ events, ...frame }) => frame) };
 }
 
 // A shared endpoint selects its outgoing tween first.
@@ -72,7 +72,9 @@ export function composite(layers: Layer[], index: number): GuidedPose[] {
 }
 
 export function insertFrame(frames: Frame[], layers: Layer[], index: number, copy: boolean) {
-  frames.splice(index + 1, 0, { ...frames[index]! });
+  const inserted = structuredClone(frames[index]!);
+  if (!copy) delete inserted.events;
+  frames.splice(index + 1, 0, inserted);
   for (const layer of layers) {
     const pose = exposure(layer, index);
     layer.guides?.splice(index + 1, 0, structuredClone(layer.guides[index]!));

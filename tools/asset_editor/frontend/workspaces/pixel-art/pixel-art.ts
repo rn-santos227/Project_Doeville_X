@@ -1,3 +1,4 @@
+import { createRenderer } from "./paint-render.js";
 import { navigate } from "../../composables/use-navigation.js";
 import { readProjectArtwork } from "./components/paint-project/paint-project.js";
 import { extractFrame } from "./components/paint-frame/frame-model.js";
@@ -33,7 +34,7 @@ const svgNS = "http://www.w3.org/2000/svg";
 export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box): void; onSaved(data: StudioProject, id: string): void }) {
   const root = document.getElementById("view-pixel-art")!;
   const canvas = el<HTMLCanvasElement>("canvas"), ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-  const scratch = document.createElement("canvas"), scratchContext = scratch.getContext("2d")!;
+  const draw = createRenderer();
   const overlay = document.getElementById("paint-overlay")!;
   const selectionRect = document.getElementById("paint-selection")!;
   const viewport = el("viewport");
@@ -112,7 +113,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     ready = false;
     root.inert = true;
     try {
-      const data = await saveFrame(current, art, renderCanvas);
+      const data = await saveFrame(current, art, draw);
       if (session !== current) return;
       finishFrame();
       options.onSaved(data, current.sheet.origin!.id);
@@ -201,22 +202,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     apply: (before, next) => { art = next; commit(before); } });
   for (const [id, icon, label] of [["new", "file-plus-2", "New Canvas"], ["resize", "scaling", "Resize Canvas"], ["open", "folder-open", "Open PNG or Artwork"], ["save", "download", "Download Layered Artwork"], ["export", "image", "Export PNG"]]) setButtonIcon(button(id!), icon!, label!);
 
-  function renderCanvas(source = art, target = canvas) {
-    const ctx = target.getContext("2d")!;
-    if (target.width !== source.width || target.height !== source.height) {
-      target.width = scratch.width = source.width;
-      target.height = scratch.height = source.height;
-    }
-    if (scratch.width !== source.width || scratch.height !== source.height) { scratch.width = source.width; scratch.height = source.height; }
-    ctx.clearRect(0, 0, source.width, source.height);
-    for (const layer of source.layers) {
-      if (!layer.visible || !layer.opacity) continue;
-      scratchContext.putImageData(new ImageData(new Uint8ClampedArray(layer.pixels), source.width, source.height), 0, 0);
-      ctx.globalAlpha = layer.opacity;
-      ctx.drawImage(scratch, 0, 0);
-    }
-    ctx.globalAlpha = 1;
-  }
+  function renderCanvas(source = art) { draw(source, canvas); }
   const cellSize = slicerPanel.cellSize;
   function renderOverlay() {
     overlay.setAttribute("viewBox", `0 0 ${art.width} ${art.height}`);

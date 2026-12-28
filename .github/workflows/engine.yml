@@ -10,8 +10,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, ubuntu-24.04, macos-15, macos-15-intel]
+        include:
+          - os: windows-2022
+            target: windows-x86_64
+          - os: ubuntu-24.04
+            target: linux-x86_64
+          - os: macos-15
+            target: macos-arm64
+          - os: macos-15-intel
+            target: macos-x86_64
     runs-on: ${{ matrix.os }}
+    env:
+      RELEASE_ZIP: dist/doeville-sample-${{ matrix.target }}.zip
 
     steps:
       - uses: actions/checkout@v4
@@ -27,9 +37,9 @@ jobs:
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-pkgconf
             mingw-w64-ucrt-x86_64-python
-            mingw-w64-ucrt-x86_64-SDL2
-            mingw-w64-ucrt-x86_64-SDL2_image
-            mingw-w64-ucrt-x86_64-SDL2_ttf
+            mingw-w64-ucrt-x86_64-sdl2-compat
+            mingw-w64-ucrt-x86_64-sdl2-image
+            mingw-w64-ucrt-x86_64-sdl2-ttf
             mingw-w64-ucrt-x86_64-lua
             mingw-w64-ucrt-x86_64-zlib
 
@@ -37,11 +47,18 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build pkg-config libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev liblua5.4-dev zlib1g-dev
+          sudo apt-get install -y ninja-build patchelf pkg-config libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev liblua5.4-dev zlib1g-dev
+
+      - uses: actions/setup-python@v5
+        if: runner.os == 'macOS'
+        with:
+          python-version: '3.12'
 
       - name: Install macOS dependencies
         if: runner.os == 'macOS'
-        run: brew install ninja pkgconf sdl2-compat sdl2_image sdl2_ttf lua
+        run: |
+          brew install ninja pkgconf sdl2-compat sdl2_image sdl2_ttf lua
+          python3 -m pip install delocate==0.13.0
 
       - name: Build and test on Windows
         if: runner.os == 'Windows'
@@ -50,6 +67,8 @@ jobs:
           cmake -S . -B build/ci -G Ninja
           cmake --build build/ci --parallel 3
           ctest --test-dir build/ci --output-on-failure
+          python -B tools/game_project.py package . --bundle-runtime \
+            --engine build/ci/bin/RelWithDebInfo/project_doeville_x.exe --output "$RELEASE_ZIP"
 
       - name: Build and test on Linux and macOS
         if: runner.os != 'Windows'
@@ -57,3 +76,62 @@ jobs:
           cmake -S . -B build/ci -G Ninja
           cmake --build build/ci --parallel 3
           ctest --test-dir build/ci --output-on-failure
+          python3 -B tools/game_project.py package . --bundle-runtime \
+            --engine build/ci/bin/RelWithDebInfo/project_doeville_x --output "$RELEASE_ZIP"
+
+      - name: Smoke-test extracted Windows release
+        if: runner.os == 'Windows'
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          $extracted = Join-Path $env:RUNNER_TEMP 'Doeville release'
+          Expand-Archive -LiteralPath $env:RELEASE_ZIP -DestinationPath $extracted
+          $launcher = Get-ChildItem -Path $extracted -Recurse -Filter doeville-sample.exe
+          if (@($launcher).Count -ne 1) { throw 'Could not find one packaged launcher' }
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:SDL_VIDEODRIVER = 'dummy'
+          $env:SDL_AUDIODRIVER = 'dummy'
+          Set-Location $env:RUNNER_TEMP
+          & $launcher.FullName --check-runtime --no-error-dialog
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Smoke-test extracted Linux release in clean Ubuntu
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          extracted="$RUNNER_TEMP/Doeville release"
+          unzip -q "$RELEASE_ZIP" -d "$extracted"
+          launchers=("$extracted"/*/doeville-sample)
+          test "${#launchers[@]}" -eq 1 && test -x "${launchers[0]}"
+          bundle="$(dirname "${launchers[0]}")"
+          docker run --rm --network none --user "$(id -u):$(id -g)" \
+            --volume "$bundle:/game" --workdir /tmp \
+            --env SDL_VIDEODRIVER=dummy --env SDL_AUDIODRIVER=dummy \
+            ubuntu:24.04 /game/doeville-sample --check-runtime --no-error-dialog
+
+      - name: Smoke-test extracted macOS release
+        if: runner.os == 'macOS'
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          extracted="$RUNNER_TEMP/Doeville release"
+          unzip -q "$RELEASE_ZIP" -d "$extracted"
+          launchers=("$extracted"/*/doeville-sample)
+          test "${#launchers[@]}" -eq 1 && test -x "${launchers[0]}"
+          cd "$RUNNER_TEMP"
+          env -i HOME="$RUNNER_TEMP" PATH=/usr/bin:/bin \
+            SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy DYLD_PRINT_LIBRARIES=1 \
+            "${launchers[0]}" --check-runtime --no-error-dialog 2>&1 | tee doeville-loader.log
+          grep -E '^dyld.*libSDL3\.dylib' doeville-loader.log
+          if grep -E '^dyld.*(/opt/homebrew/|/usr/local/(Cellar|opt|lib)/)' doeville-loader.log; then
+            echo 'The packaged launcher loaded a library from Homebrew'
+            exit 1
+          fi
+
+      - name: Upload tested release ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: doeville-sample-${{ matrix.target }}
+          path: ${{ env.RELEASE_ZIP }}
+          if-no-files-found: error

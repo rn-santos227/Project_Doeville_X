@@ -1,3 +1,5 @@
+import { brush, perfectPen, reflect, type Plot } from "./components/paint-brush/brush-model.js";
+import { mountBrushModes } from "./components/paint-brush/paint-brush.js";
 import { createRenderer } from "./paint-render.js";
 import { navigate } from "../../composables/use-navigation.js";
 import { readProjectArtwork } from "./components/paint-project/paint-project.js";
@@ -6,7 +8,7 @@ import { mountFrameControls, saveFrame, type FrameSource } from "./components/pa
 import type { StudioProject } from "../../../shared/contracts.js";
 import { createModal } from "../../components/ui-modal/ui-modal.component.js";
 import { readPaintDraft, writePaintDraft } from "../../services/paint-drafts.js";
-import { boxBetween, checkSize, clearPixels, cloneArtwork, contains, cropArtwork, currentLayer, decodeArtwork, encodeArtwork, flipPixels, floodFill, line, movePixels, newArtwork, nudgeSelection, PaintHistory, putPixel, resizeArtwork, selectionAfterDrag, shape, sprayPixels } from "./paint-model.js";
+import { boxBetween, checkSize, clearPixels, cloneArtwork, contains, cropArtwork, currentLayer, decodeArtwork, encodeArtwork, flipPixels, floodFill, line, movePixels, newArtwork, nudgeSelection, PaintHistory, resizeArtwork, selectionAfterDrag, shape, sprayPattern } from "./paint-model.js";
 import type { Artwork, Box, Color } from "./paint-model.js";
 import { arrowNudge } from "./paint-keyboard.js";
 
@@ -53,7 +55,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
   let sprayTimer: number | undefined;
   let transform: ReturnType<typeof mountPaintTransform> | undefined;
   let paths: ReturnType<typeof mountPaintPaths> | undefined;
-  let gesture: { id: number; tool: Tool; before: Artwork; start: [number, number]; last: [number, number]; clientStart: [number, number]; dragged: boolean; selection?: Box; selectionMode: SelectionMode; lasso?: Point[]; color: Color; size: number; filled: boolean } | undefined;
+  let gesture: { pixel: Plot; stamp: Plot; id: number; tool: Tool; before: Artwork; start: [number, number]; last: [number, number]; clientStart: [number, number]; dragged: boolean; selection?: Box; selectionMode: SelectionMode; lasso?: Point[]; size: number; filled: boolean } | undefined;
   let session: (FrameSource & { restore: () => void }) | undefined;
   const frameControls = mountFrameControls(() => attempt(() => void applyFrame()), () => {
     if (!session || gesture || !ready) return;
@@ -174,6 +176,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     else tool = id;
     renderOverlay(); renderControls();
   }
+  const brushModes = mountBrushModes(renderOverlay, () => !!gesture || !!paths?.pending);
   const paintTools = mountPaintTools(id => attempt(() => chooseTool(id), Boolean(paths?.pending) || id === "hand"));
   const chosenColor = paintTools.color, setColor = paintTools.setColor;
   const layersPanel = mountPaintLayers({ artwork: () => art, edit, select: id => attempt(() => { art.active = id; scheduleSave(); renderAll(); }) });
@@ -195,7 +198,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     enabled: () => ready && !gesture && !paths?.pending && !canvasPan.isPanning(), showHandles: () => ["select", "move", "lasso", "polygon-lasso"].includes(tool), panning: canvasPan.wantsPan,
     preview: next => renderCanvas(next), changed: () => { renderOverlay(); renderControls(); }, error,
     apply: (before, next, box) => { art = next; selection = box; slice = undefined; commit(before); } });
-  paths = mountPaintPaths({ artwork: () => art, selection: () => selection, color: chosenColor,
+  paths = mountPaintPaths({ mirrors: brushModes.mirrors, artwork: () => art, selection: () => selection, color: chosenColor,
     size: () => Math.max(1, Math.min(32, Math.floor(Number(input("size").value) || 1))), filled: () => el<HTMLSelectElement>("filled").value === "filled",
     preview: next => renderCanvas(next), changed: () => { renderOverlay(); renderControls(); }, error,
     selected: next => { selection = next; slice = undefined; selectionPanel.clearMessage(); renderOverlay(); renderControls(); },
@@ -205,6 +208,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
   function renderCanvas(source = art) { draw(source, canvas); }
   const cellSize = slicerPanel.cellSize;
   function renderOverlay() {
+    brushModes.guides(tool, art.width, art.height);
     overlay.setAttribute("viewBox", `0 0 ${art.width} ${art.height}`);
     canvas.style.width = `${art.width * zoom}px`;
     canvas.style.height = `${art.height * zoom}px`;
@@ -245,6 +249,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     button("zoom-in").disabled = zoom >= levels.at(-1)!;
     paintTools.render(tool); slicerPanel.render(); selectionPanel.render(); canvasPan.sync();
     const pending = Boolean(transform?.pending || paths?.pending);
+    brushModes.render(tool, pending);
     for (const node of el("tools").querySelectorAll<HTMLButtonElement>("button")) node.disabled = Boolean(transform?.pending) && node.dataset.paintTool !== "hand";
     const saved = art.origin;
     button("animate").disabled = pending || !saved || saved.project !== project?.project.root ||
@@ -298,21 +303,17 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
   function stroke(x: number, y: number) {
     if (!gesture) return;
     const g = gesture, pixels = currentLayer(art).pixels;
-    const color: Color = g.tool === "eraser" ? [0, 0, 0, 0] : g.color;
-    const plot = (px: number, py: number) => {
-      const first = -Math.floor(g.size / 2);
-      for (let row = first; row < first + g.size; row++) for (let col = first; col < first + g.size; col++) putPixel(art, pixels, px + col, py + row, color, selection);
-    };
+    const { pixel, stamp: plot } = g;
     if (g.tool === "pen" || g.tool === "eraser") line(...g.last, x, y, plot);
     else if (g.tool === "spray") {
       let step = 0;
       const gap = Math.max(1, Math.floor(g.size / 3));
-      line(...g.last, x, y, (px, py) => { if (step++ % gap === 0) sprayPixels(art, px, py, g.size, color, selection); });
+      line(...g.last, x, y, (px, py) => { if (step++ % gap === 0) sprayPattern(px, py, g.size, pixel); });
     }
     else if (g.tool === "line" || g.tool === "rectangle" || g.tool === "ellipse") {
       pixels.set(currentLayer(g.before).pixels);
       if (g.tool === "line") line(...g.start, x, y, plot);
-      else shape(g.tool, boxBetween(...g.start, x, y), g.filled, g.filled ? (px, py) => putPixel(art, pixels, px, py, color, selection) : plot);
+      else shape(g.tool, boxBetween(...g.start, x, y), g.filled, g.filled ? pixel : plot);
     } else if (g.tool === "select" && g.dragged) selection = combineSelection(g.selection, boxBetween(...g.start, x, y), g.selectionMode);
     else if (g.tool === "lasso" && g.dragged) appendLassoPoint(g.lasso!, [x, y]);
     else if (g.tool === "move" && g.selection) {
@@ -364,8 +365,16 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
       if (!["select", "lasso", "polygon-lasso"].includes(tool)) editable();
       if (tool === "curve" || tool === "polygon" || tool === "polygon-lasso") { paths!.click(tool, x, y, event.altKey ? "subtract" : event.shiftKey ? "add" : "replace"); return; }
       if (tool === "move" && (!selection || !contains(selection, x, y))) throw new Error("Select an area first, then drag inside it with Move.");
-      if (tool === "bucket") { edit(() => floodFill(art, x, y, chosenColor(), selection)); return; }
-      gesture = { id: event.pointerId, tool, before: cloneArtwork(art), start: [x, y], last: [x, y], clientStart: [event.clientX, event.clientY], dragged: false, selection: selection && { ...selection }, selectionMode: event.altKey ? "subtract" : event.shiftKey ? "add" : "replace", lasso: tool === "lasso" ? [[x, y]] : undefined, color: chosenColor(), size: Math.max(1, Math.min(32, Math.floor(Number(input("size").value) || 1))), filled: el<HTMLSelectElement>("filled").value === "filled" };
+      const mirrors = brushModes.mirrors();
+      const color: Color = tool === "eraser" ? [0, 0, 0, 0] : chosenColor();
+      if (tool === "bucket") {
+        edit(() => reflect(art, mirrors, (px, py) => floodFill(art, px, py, color, selection))(x, y));
+        return;
+      }
+      const size = Math.max(1, Math.min(32, Math.floor(Number(input("size").value) || 1)));
+      const marks = brush(art, mirrors, color, size, selection);
+      if (tool === "pen" && size === 1 && brushModes.perfect()) marks.stamp = perfectPen(art, mirrors, color, selection);
+      gesture = { ...marks, size, id: event.pointerId, tool, before: cloneArtwork(art), start: [x, y], last: [x, y], clientStart: [event.clientX, event.clientY], dragged: false, selection: selection && { ...selection }, selectionMode: event.altKey ? "subtract" : event.shiftKey ? "add" : "replace", lasso: tool === "lasso" ? [[x, y]] : undefined, filled: el<HTMLSelectElement>("filled").value === "filled" };
       canvas.setPointerCapture(event.pointerId); stroke(x, y);
       if (tool === "spray") sprayTimer = window.setInterval(() => { if (gesture?.tool === "spray") stroke(...gesture.last); }, 50);
     } catch (cause) { error(cause); endGesture(true); }

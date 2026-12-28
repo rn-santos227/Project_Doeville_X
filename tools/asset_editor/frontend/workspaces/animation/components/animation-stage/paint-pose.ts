@@ -1,18 +1,19 @@
-import { identity, type Pose } from "./motion.js";
+import { placement, type GuidedPose } from "../animation-guides/geometry.js";
+import { overlay } from "../animation-guides/overlay.js";
 
-export function paintPose(ctx: CanvasRenderingContext2D, image: HTMLImageElement, pose: Pose,
-    x: number, y: number, width: number, height: number, alpha = 1) {
-  const t = pose.transform ?? identity;
-  const zoom = Math.min(width / pose.w, height / pose.h) * t.scale / 100;
+export function paintPose(ctx: CanvasRenderingContext2D, image: HTMLImageElement, pose: GuidedPose,
+    x: number, y: number, width: number, height: number, alpha = 1, show = false) {
+  const pos = placement(pose, width, height);
   ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, width, height);
   ctx.clip();
   ctx.imageSmoothingEnabled = false;
   ctx.globalAlpha = alpha;
-  ctx.translate(x + width * (.5 + t.dx / 480), y + height * (.5 + t.dy / 320));
-  ctx.rotate(t.angle * Math.PI / 180);
-  ctx.drawImage(image, pose.x, pose.y, pose.w, pose.h,
-    -pose.w * zoom / 2, -pose.h * zoom / 2, pose.w * zoom, pose.h * zoom);
+  ctx.translate(x + pos.x, y + pos.y);
+  ctx.rotate(pos.angle);
+  ctx.translate(-pos.p.x * pos.w, -pos.p.y * pos.h);
+  ctx.drawImage(image, pose.x, pose.y, pose.w, pose.h, 0, 0, pos.w, pos.h);
+  if (show && pose.guides) overlay(ctx, pose.guides, pos.w, pos.h);
   ctx.restore();
 }

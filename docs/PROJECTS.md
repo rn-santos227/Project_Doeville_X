@@ -49,7 +49,30 @@ With a Make build on Windows, use `bin/project_doeville_x.exe` for `--engine`.
 Windows exports bundle the launcher's required non-system DLLs. Run the export
 command with CMake, `objdump`, and the engine's native dependency directories
 available on `PATH`. Linux and macOS exports use the native libraries installed
-on the target machine. Build and package for each target OS and architecture.
+on the target machine by default.
+
+## Release ZIPs
+
+The [Engine builds workflow](../.github/workflows/engine.yml) publishes the
+bundled sample as a workflow artifact after it starts successfully from the
+extracted ZIP. Choose Windows x86-64, Linux x86-64, macOS Apple Silicon, or macOS
+Intel. Extract the whole ZIP to a writable folder and run `doeville-sample.exe`
+on Windows or `./doeville-sample` from a terminal on Linux and macOS. The ZIPs
+include game dependencies. Linux uses the system glibc and desktop drivers and
+is tested on Ubuntu 24.04. The macOS ZIPs are tested on macOS 15 and use ad-hoc
+signatures.
+
+To build a release for your own project, build the engine on the target OS and
+architecture and pass `--bundle-runtime` to the package command.
+
+```sh
+python -B tools/game_project.py package projects/starter --bundle-runtime
+```
+
+The default release ZIP name includes the OS and architecture. Linux packaging
+uses `ldd` and `patchelf`. macOS packaging uses the Homebrew dependencies from
+the desktop build, plus `delocate==0.13.0` and Apple's command-line tools.
+These tools are needed on the packaging machine.
 
 ## Project layout
 

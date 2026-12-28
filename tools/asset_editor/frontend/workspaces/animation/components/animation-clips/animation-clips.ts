@@ -1,7 +1,9 @@
+import { mountStatePreview } from "../animation-states/preview.js";
 import { projectClips } from "../../../../services/studio-api.js";
 import { checkTexture, decodeAnimation, type AnimationDocument } from "../../document.js";
 
 interface Editor {
+  image(): HTMLImageElement | undefined;
   serialize(): string;
   replace(doc: AnimationDocument): void;
   stop(): void;
@@ -18,6 +20,15 @@ export function mountClips(editor: Editor) {
   const message = document.getElementById("anim-clip-status")!;
   const button = (id: string) => document.querySelector<HTMLButtonElement>("#anim-" + id + "-clip")!;
   const save = button("save"), create = button("new"), duplicate = button("duplicate");
+  const preview = button("preview");
+  const states = mountStatePreview(preview);
+  preview.onclick = () => {
+    const image = editor.image();
+    if (!image || !library || busy) return;
+    editor.stop();
+    try { states.open(library.clips, name.value, image, asset); }
+    catch (error) { report(error); }
+  };
   const refresh = document.querySelector<HTMLButtonElement>("#anim-refresh-clips")!;
   let generation = 0;
   let library: Awaited<ReturnType<typeof projectClips>> | undefined;
@@ -25,7 +36,7 @@ export function mountClips(editor: Editor) {
   let currentName = "";
 
   function controls() {
-    select.disabled = busy || !library?.clips.length;
+    preview.disabled = select.disabled = busy || !library?.clips.length;
     refresh.disabled = busy || !asset;
     save.disabled = busy || !library;
     create.disabled = duplicate.disabled = busy || !asset;
@@ -80,6 +91,7 @@ export function mountClips(editor: Editor) {
     }
   }
   function reset() {
+    states.close();
     generation++;
     library = undefined;
     currentName = asset = "";
@@ -115,7 +127,7 @@ export function mountClips(editor: Editor) {
   };
   save.onclick = () => { editor.stop(); void request(true); };
   refresh.onclick = () => void request(false);
-  return { reset, sync, connect(id: string, rev: number, autoOpen: boolean) {
+  return { reset, sync, closePreview: states.close, connect(id: string, rev: number, autoOpen: boolean) {
     asset = id;
     revision = rev;
     void request(false, autoOpen);

@@ -1,11 +1,12 @@
-import { bounds, identity, type Pose, type Transform } from "./motion.js";
+import { placement, type GuidedPose } from "../animation-guides/geometry.js";
+import { bounds, identity, type Transform } from "./motion.js";
 
 export function mountTransform(stage: HTMLCanvasElement, change: (value: Transform, commit: boolean) => void) {
   const tools = document.getElementById("anim-transform")!;
   const fields = tools.querySelectorAll<HTMLInputElement>("input");
   const modes = tools.querySelectorAll<HTMLButtonElement>("[data-mode]");
   let mode = "move";
-  let pose: Pose | undefined;
+  let pose: GuidedPose | undefined;
   let drag: { id: number; x: number; y: number; start: Transform } | undefined;
   function select(value: string) {
     mode = value;
@@ -44,7 +45,10 @@ export function mountTransform(stage: HTMLCanvasElement, change: (value: Transfo
     } else if (mode === "scale") {
       t.scale = clamp(t.scale + drag.y - y, 1, 500);
     } else {
-      const angle = Math.atan2(y - t.dy, x - t.dx) - Math.atan2(drag.y - t.dy, drag.x - t.dx);
+      if (!pose) return;
+      const pivot = placement(pose, 480, 320);
+      const px = pivot.x - 240, py = pivot.y - 160;
+      const angle = Math.atan2(y - py, x - px) - Math.atan2(drag.y - py, drag.x - px);
       t.angle = clamp(t.angle + Math.atan2(Math.sin(angle), Math.cos(angle)) * 180 / Math.PI, -3600, 3600);
     }
     change(t, false);
@@ -54,7 +58,7 @@ export function mountTransform(stage: HTMLCanvasElement, change: (value: Transfo
     drag = undefined;
     if (pose) change({ ...(pose.transform ?? identity) }, true);
   };
-  return (current?: Pose, editable = true) => {
+  return (current?: GuidedPose, editable = true) => {
     pose = editable ? current : undefined;
     tools.toggleAttribute("disabled", !pose);
     stage.classList.toggle("editable", !!pose);

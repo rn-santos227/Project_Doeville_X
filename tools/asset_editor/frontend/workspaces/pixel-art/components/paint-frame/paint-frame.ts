@@ -39,6 +39,11 @@ export function mountFrameControls(apply: () => void, cancel: () => void) {
 
 export async function saveFrame(session: FrameSource, frame: Artwork, draw: (art: Artwork, target: HTMLCanvasElement) => void) {
   const art = mergeFrame(session.sheet, frame, session.box);
+  return saveSheetArtwork(art, session.revision, draw);
+}
+
+export async function saveSheetArtwork(art: Artwork, revision: number, draw: (art: Artwork, target: HTMLCanvasElement) => void,
+    layout?: import("../../../animation/components/animation-sheet/layout.js").Layout) {
   const origin = art.origin!;
   const canvas = document.createElement("canvas");
   draw(art, canvas);
@@ -46,5 +51,5 @@ export async function saveFrame(session: FrameSource, frame: Artwork, draw: (art
   let binary = "";
   for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return savePaintArtwork({ id: origin.id, mode: "update", kind: "texture", expectedHash: origin.sha256,
-    expectedSource: origin.source, png: btoa(binary), artwork: encodeArtwork(art) }, session.revision);
+    expectedSource: origin.source, png: btoa(binary), artwork: encodeArtwork(art), layout }, revision);
 }

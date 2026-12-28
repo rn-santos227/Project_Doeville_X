@@ -1,0 +1,21 @@
+import type { Artwork } from "./paint-model.js";
+
+export function createRenderer() {
+  const scratch = document.createElement("canvas"), scratchContext = scratch.getContext("2d")!;
+  return function draw(source: Artwork, target: HTMLCanvasElement) {
+    const ctx = target.getContext("2d")!;
+    if (target.width !== source.width || target.height !== source.height) {
+      target.width = scratch.width = source.width;
+      target.height = scratch.height = source.height;
+    }
+    if (scratch.width !== source.width || scratch.height !== source.height) { scratch.width = source.width; scratch.height = source.height; }
+    ctx.clearRect(0, 0, source.width, source.height);
+    for (const layer of source.layers) {
+      if (!layer.visible || !layer.opacity) continue;
+      scratchContext.putImageData(new ImageData(new Uint8ClampedArray(layer.pixels), source.width, source.height), 0, 0);
+      ctx.globalAlpha = layer.opacity;
+      ctx.drawImage(scratch, 0, 0);
+    }
+    ctx.globalAlpha = 1;
+  }
+}

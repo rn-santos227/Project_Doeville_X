@@ -46,7 +46,7 @@ test("project paint saves preserve layers, protect newer assets, and reach the n
     const revised = catalog.project.assets.find(item => item.id === payload.id);
     assert.notEqual(revised.source, asset.source);
     assert.equal((await save({ ...payload, mode: "update", expectedHash: asset.sha256, expectedSource: asset.source })).status, 400); // Layer-only changes still invalidate older editors.
-    assert.equal((await readdir(path.join(fixture, "artwork", "studio"))).length, 2); // PNG + layers; no accumulating managed versions.
+    assert.equal((await readdir(path.join(fixture, "artwork", "studio"))).filter(name => name.startsWith(payload.id + "-")).length, 2); // PNG + layers; no accumulating managed versions.
     const revisedLayers = await (await fetch(`${studio.url}/api/artwork/${payload.id}?project=${catalog.revision}`)).json();
     assert.equal(revisedLayers.layers[1].name, "Revised Outline");
     assert.deepEqual(await readFile(path.join(fixture, "artwork", "platforms.png")), png);

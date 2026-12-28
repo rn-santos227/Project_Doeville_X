@@ -1,3 +1,5 @@
+import type { Frame } from "../../clip.js";
+import { describe } from "../animation-events/events.js";
 import { createButton } from "../../../../components/ui-button/ui-button.component.js";
 import { createIcon, setButtonIcon } from "../../../../components/ui-icon/ui-icon.component.js";
 import type { Layer } from "./model.js";
@@ -37,8 +39,8 @@ export function mountTimeline(track: HTMLElement, seek: (frame: number, layer?: 
     seek(Math.max(0, Math.min(count - 1, target)));
   };
 
-  function build(layers: Layer[], length: number) {
-    count = length;
+  function build(layers: Layer[], frames: Frame[]) {
+    count = frames.length;
     const grid = document.createElement("div");
     grid.className = "anim-grid-track";
     grid.style.setProperty("--frames", String(Math.max(count, 1)));
@@ -51,6 +53,12 @@ export function mountTimeline(track: HTMLElement, seek: (frame: number, layer?: 
     for (let i = 1; i <= count; i++) {
       const tick = document.createElement("span");
       tick.textContent = i === 1 || i % 5 === 0 ? String(i) : "";
+      const events = frames[i - 1]?.events;
+      if (events?.length) {
+        tick.className = "has-event";
+        tick.title = "Frame " + i + " · " + describe(events);
+        tick.append(createIcon("flag"));
+      }
       ruler.append(tick);
     }
     grid.append(corner, ruler);

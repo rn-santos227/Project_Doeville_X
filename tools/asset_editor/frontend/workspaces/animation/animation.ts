@@ -1,3 +1,4 @@
+import { mountGuides } from "./components/animation-guides/editor.js";
 import { mountManager } from "./components/animation-sheet/manager.js";
 import { mountClips } from "./components/animation-clips/animation-clips.js";
 import { mountHistory } from "./components/animation-history/animation-history.js";
@@ -212,13 +213,37 @@ export function mountAnimation(saved: (data: StudioProject) => void, editFrame: 
     finally { openingFrame = false; preview(); }
   };
 
+  const editGuides = mountGuides(button("guides"));
+  const showGuides = button("show-guides");
+  showGuides.onclick = () => {
+    showGuides.ariaPressed = String(showGuides.ariaPressed !== "true");
+    preview();
+  };
+  button("guides").onclick = () => {
+    stop();
+    const layer = layers[active]!;
+    const pose = exposure(layer, index);
+    if (!image || !pose) return;
+    editGuides(image, pose, layer.guides?.[index] ?? null, value => {
+      layer.guides ??= Array(frames.length).fill(null);
+      layer.guides[index] = value;
+      showGuides.ariaPressed = "true";
+      render();
+    });
+  };
+
   function preview() {
     const layer = layers[active]!;
     const key = layer.keys[index];
     const span = tweenAt(layer, index);
     button("edit-frame").disabled = openingFrame || !ready || !exposure(layer, index);
     const inside = !!span && span.start < index && index < span.end;
-    syncTransform(exposure(layer, index), !timer && layer.visible && !!key && !inside);
+    const pose = exposure(layer, index);
+    const guides = layer.guides?.[index];
+    button("guides").disabled = !!timer || !pose || !layer.visible;
+    get("guide-summary").textContent = pose && guides ? "Pivot " + +(guides.pivot.x * pose.w).toFixed(2) + ", " +
+      +(guides.pivot.y * pose.h).toFixed(2) + " · Boxes " + guides.boxes.length : "";
+    syncTransform(pose && guides ? { ...pose, guides } : pose, !timer && layer.visible && !!key && !inside);
     endFrame.min = String(index + 2);
     endFrame.max = String(frames.length);
     if (Number(endFrame.value) < index + 2 || Number(endFrame.value) > frames.length) endFrame.value = String(frames.length);
@@ -233,10 +258,10 @@ export function mountAnimation(saved: (data: StudioProject) => void, editFrame: 
     get("hint").textContent = timer ? "Playing" : !layer.visible ? "Show this layer to edit it."
       : inside ? "Sprite pose follows the tween. Use Keyframe to split the motion here."
       : !key ? "Select or add a keyframe to transform a sprite."
-      : "Drag to move, drag up or down to scale, or drag around the center to rotate. Motion tween selects the end key for editing.";
+      : "Drag to move, drag up or down to scale, or drag around the pivot to rotate. Motion tween selects the end key for editing.";
     const draw = (i: number, alpha = 1) => {
       if (!image) return;
-      for (const pose of composite(layers, i)) paintPose(stage.getContext("2d")!, image, pose, 0, 0, stage.width, stage.height, alpha);
+      for (const pose of composite(layers, i)) paintPose(stage.getContext("2d")!, image, pose, 0, 0, stage.width, stage.height, alpha, alpha === 1 && showGuides.ariaPressed === "true");
     };
     stage.getContext("2d")!.clearRect(0, 0, stage.width, stage.height);
     const frame = frames[index];
@@ -391,7 +416,7 @@ export function mountAnimation(saved: (data: StudioProject) => void, editFrame: 
     if (!cell) return;
     if (!picking) {
       index = frames.push({ ...cell }) - 1;
-      for (const layer of layers) layer.keys.push(null);
+      for (const layer of layers) { layer.keys.push(null); layer.guides?.push(null); }
     }
     const previous = layers[active]!.keys[index];
     layers[active]!.keys[index] = { ...(previous || {}), ...cell };

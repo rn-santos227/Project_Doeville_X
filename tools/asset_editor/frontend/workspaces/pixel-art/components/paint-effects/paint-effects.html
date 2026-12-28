@@ -1,0 +1,42 @@
+<div class="ui-row paint-effects">
+  <button class="ui-button ui-button--small" id="paint-replace-color" data-icon="replace" type="button">Replace Color</button>
+  <button class="ui-button ui-button--small" id="paint-outline" data-icon="square-dashed" type="button">Outline</button>
+</div>
+<template id="paint-effects-template">
+  <div class="paint-effect-editor">
+    <canvas aria-label="Effect preview"></canvas>
+    <div class="ui-row">
+      <button class="ui-button ui-button--small" data-icon="eye" aria-pressed="true" id="paint-effect-preview">Preview</button>
+      <span class="ui-help" role="status" id="paint-effect-count"></span>
+    </div>
+    <div data-replace>
+      <label class="ui-field">Match color
+        <span class="effect-color"><input class="ui-control" type="color" id="paint-match-color" aria-label="Match color picker"><input class="ui-control" id="paint-match-hex" aria-label="Match hex" maxlength="7"></span>
+      </label>
+      <div class="paint-palette" id="paint-match-swatches" aria-label="Source colors"></div>
+      <div class="effect-line">
+        <label class="ui-field">Layers<select class="ui-control ui-select" id="paint-effect-layers">
+          <option value="active">Active layer</option><option value="all">Visible unlocked layers</option>
+        </select></label>
+        <label class="ui-field">Tolerance<input class="ui-control" id="paint-effect-tolerance" type="number" min="0" max="255" value="0"></label>
+      </div>
+    </div>
+    <div data-outline>
+      <div class="effect-line">
+        <label class="ui-field">Edge<select class="ui-control ui-select" id="paint-outline-edge">
+          <option value="outer">Outer</option><option value="inner">Inner</option>
+        </select></label>
+        <label class="ui-field">Thickness<input class="ui-control" id="paint-outline-width" type="number" value="1" min="1" max="32"></label>
+      </div>
+      <button class="ui-button ui-button--small" id="paint-outline-composite" aria-pressed="false" data-icon="layers-2">Trace visible layers</button>
+    </div>
+    <label class="ui-field">Output color
+      <span class="effect-color"><input class="ui-control" type="color" id="paint-output-color" aria-label="Output color picker"><input class="ui-control" id="paint-output-hex" aria-label="Output hex" maxlength="7"></span>
+    </label>
+    <p class="ui-help" id="paint-effect-hint"></p>
+    <div class="ui-row">
+      <button class="ui-button ui-button--primary" id="paint-effect-apply" data-icon="check">Apply</button>
+      <button class="ui-button" data-modal-dismiss>Cancel</button>
+    </div>
+  </div>
+</template>

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { access, appendFile, cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { access, appendFile, cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
@@ -8,6 +8,7 @@ import { startStudio } from "../dist/server/api/studio.js";
 
 const python = process.env.DOEVILLE_STUDIO_TEST_PYTHON ?? (process.platform === "win32" ? "python" : "python3");
 const starter = path.join(repoRoot, "projects", "starter");
+const starterIds = Object.keys(JSON.parse(await readFile(path.join(starter, "assets.json"), "utf8")).assets).sort();
 const workRoot = path.join(repoRoot, "build", "studio-tests");
 
 async function poll(url, predicate) {
@@ -38,7 +39,7 @@ test("starter catalog, image preview, and seekable audio", async () => {
     const { project, engine } = await (await fetch(`${studio.url}/api/project`)).json();
     assert.equal(engine, null);
     assert.equal(project.title, "Doeville Starter");
-    assert.equal(project.assets.length, 5);
+    assert.deepEqual(project.assets.map(asset => asset.id).sort(), starterIds);
     assert.deepEqual(project.assets.find(asset => asset.id === "starter.platforms").tileSize, [16, 16]);
     const png = await fetch(`${studio.url}/api/media/starter.platforms`);
     assert.equal(png.headers.get("content-type"), "image/png");
@@ -88,7 +89,7 @@ test("browse and switch local projects without replacing the current one on erro
     assert.equal(stale.status, 409);
 
     assert.equal((await post("open", { path: starter })).status, 200);
-    assert.equal((await currentProject()).project.assets.length, 5);
+    assert.deepEqual((await currentProject()).project.assets.map(asset => asset.id).sort(), starterIds);
   } finally {
     await studio?.close();
     const target = await realpath(fixture);

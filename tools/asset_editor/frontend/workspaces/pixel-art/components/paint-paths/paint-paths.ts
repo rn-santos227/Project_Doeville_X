@@ -1,6 +1,7 @@
+import { brush as makeBrush, type Mirrors } from "../paint-brush/brush-model.js";
 import { setButtonIcon } from "../../../../components/ui-icon/ui-icon.component.js";
 import { button, el } from "../../paint-dom.js";
-import { cloneArtwork, currentLayer, putPixel } from "../../paint-model.js";
+import { cloneArtwork, currentLayer } from "../../paint-model.js";
 import type { Artwork, Box, Color } from "../../paint-model.js";
 import { curve, polygon } from "./path-model.js";
 import type { Point } from "./path-model.js";
@@ -10,21 +11,17 @@ import type { SelectionMode } from "../paint-selection/selection-geometry.js";
 
 type PathTool = "curve" | "polygon" | "polygon-lasso";
 interface Options {
-  artwork(): Artwork; selection(): Box | undefined; color(): Color; size(): number; filled(): boolean;
+  mirrors(): Mirrors; artwork(): Artwork; selection(): Box | undefined; color(): Color; size(): number; filled(): boolean;
   preview(art?: Artwork): void; changed(): void; apply(before: Artwork, next: Artwork): void; error(error?: unknown): void;
   selected(selection: Box | undefined): void;
 }
 export function mountPaintPaths(options: Options) {
-  let session: { tool: PathTool; before: Artwork; selection?: Box; mode: SelectionMode; color: Color; size: number; filled: boolean; points: Point[]; hover: Point } | undefined;
+  let session: { tool: PathTool; mirrors: Mirrors; before: Artwork; selection?: Box; mode: SelectionMode; color: Color; size: number; filled: boolean; points: Point[]; hover: Point } | undefined;
   let frame: number | undefined;
   function stopFrame() { if (frame !== undefined) cancelAnimationFrame(frame); frame = undefined; }
   function artwork() {
-    const s = session!, art = cloneArtwork(s.before), pixels = currentLayer(art).pixels;
-    const pixel = (x: number, y: number) => putPixel(art, pixels, x, y, s.color, s.selection);
-    const brush = (x: number, y: number) => {
-      const first = -Math.floor(s.size / 2);
-      for (let row = first; row < first + s.size; row++) for (let col = first; col < first + s.size; col++) pixel(x + col, y + row);
-    };
+    const s = session!, art = cloneArtwork(s.before);
+    const { pixel, stamp: brush } = makeBrush(art, s.mirrors, s.color, s.size, s.selection);
     if (s.tool === "curve") {
       const start = s.points[0]!, end = s.points[1] ?? s.hover;
       const control = s.points.length > 1 ? s.hover : [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2] as Point;
@@ -55,7 +52,7 @@ export function mountPaintPaths(options: Options) {
     get outline(): readonly Point[] | undefined { return session?.tool === "polygon-lasso" ? [...session.points, ...(session.hover === session.points.at(-1) ? [] : [session.hover])] : undefined; },
     click(tool: PathTool, x: number, y: number, mode: SelectionMode = "replace") {
       const point: Point = [x, y];
-      if (!session) session = { tool, before: tool === "polygon-lasso" ? options.artwork() : cloneArtwork(options.artwork()), selection: options.selection(), mode, color: options.color(), size: options.size(), filled: options.filled(), points: [point], hover: point };
+      if (!session) session = { tool, mirrors: tool === "polygon-lasso" ? { horizontal: false, vertical: false } : options.mirrors(), before: tool === "polygon-lasso" ? options.artwork() : cloneArtwork(options.artwork()), selection: options.selection(), mode, color: options.color(), size: options.size(), filled: options.filled(), points: [point], hover: point };
       else {
         session.hover = point;
         if (tool === "curve" && session.points.length === 2) { finish(); return; }

@@ -1,3 +1,4 @@
+import type { PaletteResponse } from "../workspaces/pixel-art/components/paint-palette/palettes.js";
 import type { AnimationDocument } from "../workspaces/animation/document.js";
 import type { PlaytestAction, PlaytestStatus, ProjectFolders, StudioProject } from "../../shared/contracts.js";
 
@@ -52,5 +53,13 @@ export function getPlaytestStatus() {
 export function runPlaytestAction(action: PlaytestAction, revision: number) {
   return request<PlaytestStatus>(`/api/playtest/${action}`, {
     method: "POST", headers: { "X-Studio-Project": String(revision) },
+  });
+}
+
+export function projectPalettes(revision: number, update?: PaletteResponse) {
+  return request<PaletteResponse>("/api/palettes", {
+    method: update ? "POST" : "GET",
+    headers: { "Content-Type": "application/json", "X-Studio-Project": String(revision), "X-Palette-Version": update?.token ?? "" },
+    body: update ? JSON.stringify(update.library) : undefined
   });
 }

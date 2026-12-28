@@ -1,3 +1,4 @@
+import { projectPalettes } from "../services/palettes.js";
 import { saveSheet } from "../services/animations.js";
 import { createReadStream } from "node:fs";
 import { projectClips, readClipUpload } from "../services/animations.js";
@@ -175,7 +176,7 @@ export async function startStudio(options: StudioOptions) {
         }
         return;
       }
-      if (pathname === "/api/animations" && (method === "GET" || method === "POST")) {
+      if ((pathname === "/api/animations" || pathname === "/api/palettes") && (method === "GET" || method === "POST")) {
         if (saving || opening || request.headers["x-studio-project"] !== String(revision)) {
           json(response, 409, { error: "Project busy or changed. Refresh before retrying." });
           return;
@@ -183,6 +184,10 @@ export async function startStudio(options: StudioOptions) {
         const writing = method === "POST";
         if (writing) saving = true;
         try {
+          if (pathname === "/api/palettes") {
+            json(response, 200, await projectPalettes(current.project.root, writing ? request : undefined));
+            return;
+          }
           const id = new URLSearchParams(query).get("asset") ?? "";
           const edit = writing ? { clip: await readClipUpload(request), token: String(request.headers["x-clip-version"] ?? "") } : undefined;
           json(response, 200, await projectClips(current.project, id, edit));

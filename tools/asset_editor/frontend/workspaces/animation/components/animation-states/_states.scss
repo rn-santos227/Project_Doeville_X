@@ -1,0 +1,16 @@
+.state-preview {
+  display: grid;
+  gap: 12px;
+  .state-line, .state-list { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .state-list { max-height: 18vh; overflow: auto; padding: 2px; }
+  strong, [data-events] { overflow-wrap: anywhere; }
+  canvas {
+    width: 100%; max-height: 39vh; aspect-ratio: 3 / 2; object-fit: contain;
+    background: repeating-conic-gradient(#8882 0 25%, #9991 0 50%) 0 / 16px 16px;
+    image-rendering: pixelated; border: 1px solid var(--studio-border);
+  }
+  .ui-button[aria-pressed=true] { color: var(--studio-accent); outline: 1px solid currentColor; }
+  .state-list button { white-space: normal; overflow-wrap: anywhere; }
+  kbd { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; }
+  [data-events]:empty { display: none; }
+}

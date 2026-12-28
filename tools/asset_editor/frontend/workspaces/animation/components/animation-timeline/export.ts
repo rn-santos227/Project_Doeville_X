@@ -11,9 +11,9 @@ export function planExport(frames: Frame[], layers: Layer[], asset: string, name
   }
   const motion = poses.some(row => row.some(pose => pose.transform !== undefined || pose.tween));
   const packed = motion || poses.some(row => row.length !== 1);
-  if (!packed) return { asset, frames: frames.map(({ duration }, i) => {
+  if (!packed) return { asset, frames: frames.map(({ duration, events }, i) => {
     const { guides, ...pose } = poses[i]![0]!;
-    return { ...pose, duration, ...metadata(i, pose.w, pose.h) };
+    return { ...pose, duration, ...(events?.length ? { events } : {}), ...metadata(i, pose.w, pose.h) };
   }), sheet: null };
   const w = motion ? 480 : Math.max(...frames.map(f => f.w), ...poses.flat().map(f => f.w));
   const h = motion ? 320 : Math.max(...frames.map(f => f.h), ...poses.flat().map(f => f.h));
@@ -22,7 +22,7 @@ export function planExport(frames: Frame[], layers: Layer[], asset: string, name
   if (!columns || height > 4096) throw new Error("Combined sheet exceeds 4096 px. Reduce cell size or frame count.");
   return {
     asset: name + ".sheet",
-    frames: frames.map(({ duration }, i) => ({ x: i % columns * w, y: Math.floor(i / columns) * h, w, h, duration, ...metadata(i, w, h) })),
+    frames: frames.map(({ duration, events }, i) => ({ x: i % columns * w, y: Math.floor(i / columns) * h, w, h, duration, ...(events?.length ? { events } : {}), ...metadata(i, w, h) })),
     sheet: { width: columns * w, height, poses }
   };
 }

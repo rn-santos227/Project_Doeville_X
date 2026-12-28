@@ -12,3 +12,5 @@
 .paint-color-fields { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 8px; align-items: center; }
 .paint-palette { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; }
 .paint-swatch { width: 100%; min-width: 0; height: 24px; padding: 0; border: 1px solid #ffffff50; border-radius: 4px; cursor: pointer; }
+
+#paint-brush-modes[hidden], #paint-perfect[hidden] { display: none; }

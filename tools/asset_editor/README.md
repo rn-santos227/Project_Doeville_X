@@ -47,6 +47,8 @@ The root package keeps one dependency lockfile. `npm run build` builds both side
 
 ## Animate a texture
 
+Set cell sizes that divide the texture evenly and open **Manage sprites**. Add blank or duplicate inserts after the selection. Earlier and Later move cells. **Apply sheet** saves every layer, updates saved project clips and the active browser draft, and resets timeline history. Multi-row sheets pad the final row with transparent cells. Remove references before deleting a used sprite. Re-export external files after layout changes.
+
 Select a populated layer and frame, then choose **Edit frame**. Pixel Art Editor opens the original sprite before motion transforms. **Apply frame** (Ctrl/Cmd+S) updates the project sheet and returns to Animation Studio. Every clip using those pixels sees the change. **Cancel** discards the edit. Apply before reloading, since frame edits are held in memory.
 
 Use the toolbar arrows or Ctrl/Cmd+Z to undo and Ctrl/Cmd+Shift+Z or Ctrl+Y to redo. Text and number fields keep their native shortcuts while focused. Scrubbing preserves redo. History holds up to 40 edits for the current texture and resets on reload or texture change. The restored draft is autosaved.

@@ -1,3 +1,4 @@
+import { mountManager } from "./components/animation-sheet/manager.js";
 import { mountClips } from "./components/animation-clips/animation-clips.js";
 import { mountHistory } from "./components/animation-history/animation-history.js";
 import { paintPose } from "./components/animation-stage/paint-pose.js";
@@ -15,7 +16,7 @@ import { assetMediaUrl } from "../../services/studio-api.js";
 import { exportLua, frameAt, limit, sliceSheet, type Frame } from "./clip.js";
 import { checkTexture, decodeAnimation, draftKey, type AnimationDocument } from "./document.js";
 
-export function mountAnimation(editFrame: (id: string, frame: Frame, number: number) => Promise<void>) {
+export function mountAnimation(saved: (data: StudioProject) => void, editFrame: (id: string, frame: Frame, number: number) => Promise<void>) {
   const get = <T extends HTMLElement = HTMLElement>(id: string) =>
     document.getElementById("anim-" + id) as T;
   const input = (id: string) => get<HTMLInputElement>(id);
@@ -54,6 +55,14 @@ export function mountAnimation(editFrame: (id: string, frame: Frame, number: num
     layers[n]!.name = name;
     render();
   });
+  let current: StudioProject;
+  const manage = mountManager(button("manage"), saved);
+  button("manage").onclick = () => {
+    if (!ready || !image) return;
+    stop();
+    try { manage(current, image, decodeAnimation(serialize())); }
+    catch (error) { get("error").textContent = (error as Error).message; }
+  };
   let image: HTMLImageElement | undefined;
   let cells: Frame[] = [];
   let frames: Frame[] = [];
@@ -367,7 +376,7 @@ export function mountAnimation(editFrame: (id: string, frame: Frame, number: num
     } catch (error) {
       get("info").textContent = (error as Error).message;
     }
-    button("slice").disabled = !cells.length;
+    button("manage").disabled = button("slice").disabled = !cells.length;
   }
   for (const id of ["w", "h", "ms"]) input(id).oninput = () => { grid(); saveDraft(false, id); };
   sheet.onclick = event => {
@@ -415,7 +424,9 @@ export function mountAnimation(editFrame: (id: string, frame: Frame, number: num
     }
   };
 
-  function setProject({ project, revision, manifest }: StudioProject, selected?: string, cell?: {width: number; height: number}) {
+  function setProject(data: StudioProject, selected?: string, cell?: {width: number; height: number}) {
+    current = data;
+    const { project, revision, manifest } = data;
     const textures = project.assets.filter(asset => asset.available && asset.type === "texture");
     const key = JSON.stringify([manifest, revision, textures]);
     if (!cell && key === version && (!selected || selected === source.value)) return;
@@ -440,7 +451,7 @@ export function mountAnimation(editFrame: (id: string, frame: Frame, number: num
       cells = [];
       index = 0;
       sheet.width = 0;
-      button("slice").disabled = true;
+      button("manage").disabled = button("slice").disabled = true;
       get("error").textContent = "";
       render();
       const asset = textures.find(entry => entry.id === source.value);
@@ -487,7 +498,7 @@ export function mountAnimation(editFrame: (id: string, frame: Frame, number: num
     source.onchange = load;
     load();
   }
-  button("slice").disabled = true;
+  button("manage").disabled = button("slice").disabled = true;
   render();
   return { setProject, stop };
 }

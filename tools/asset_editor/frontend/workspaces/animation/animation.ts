@@ -1,3 +1,5 @@
+import { mountEvents } from "./components/animation-events/editor.js";
+import { eventPlayer } from "./components/animation-events/events.js";
 import { mountGuides } from "./components/animation-guides/editor.js";
 import { mountManager } from "./components/animation-sheet/manager.js";
 import { mountClips } from "./components/animation-clips/animation-clips.js";
@@ -213,6 +215,7 @@ export function mountAnimation(saved: (data: StudioProject) => void, editFrame: 
     finally { openingFrame = false; preview(); }
   };
 
+  const events = mountEvents(button("events"), get("event-summary"), () => render());
   const editGuides = mountGuides(button("guides"));
   const showGuides = button("show-guides");
   showGuides.onclick = () => {
@@ -272,6 +275,7 @@ export function mountAnimation(saved: (data: StudioProject) => void, editFrame: 
       }
       draw(index);
     }
+    events.sync(frame, index, !!timer);
     timeline.position(index, active);
     get("count").textContent = frame ? `${index + 1} / ${frames.length} · ${frame.duration} ms` : "No frames";
     duration.value = frame ? String(frame.duration) : "";
@@ -297,7 +301,7 @@ export function mountAnimation(saved: (data: StudioProject) => void, editFrame: 
   }
 
   function render(persist = true) {
-    timeline.build(layers, frames.length);
+    timeline.build(layers, frames);
     picking = false;
     stop();
     if (persist) saveDraft();
@@ -307,9 +311,15 @@ export function mountAnimation(saved: (data: StudioProject) => void, editFrame: 
     picking = false;
     if (timer) return stop();
     if (index === frames.length - 1) index = 0;
-    const start = performance.now() - frames.slice(0, index).reduce((sum, f) => sum + f.duration, 0);
+    const offset = frames.slice(0, index).reduce((sum, f) => sum + f.duration, 0);
+    const start = performance.now() - offset;
+    const fire = eventPlayer(frames, index, events.fire);
+    events.start();
+    fire(offset, loop.ariaPressed === "true");
     function tick(now: number) {
-      const next = frameAt(frames, now - start, loop.ariaPressed === "true");
+      const elapsed = Math.max(offset, now - start);
+      fire(elapsed, loop.ariaPressed === "true");
+      const next = frameAt(frames, elapsed, loop.ariaPressed === "true");
       if (next < 0) {
         index = frames.length - 1;
         return stop();
@@ -368,6 +378,7 @@ export function mountAnimation(saved: (data: StudioProject) => void, editFrame: 
       pose.easing = span.key.easing;
       pose.curve = span.key.curve;
     }
+    delete pose.events;
     layer.keys[index] = pose;
     render();
     picking = true;

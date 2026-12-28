@@ -8,5 +8,23 @@
   </div>
   <div class="anim-board"><canvas id="anim-sheet" aria-label="Click a cell to append it"></canvas></div>
   <p class="ui-help" id="anim-info" role="status"></p>
+  <button class="ui-button" id="anim-manage" data-icon="grid-2x2" disabled>Manage sprites</button>
   <button class="ui-button" id="anim-slice">Slice all · replace timeline</button>
 </section>
+<template id="sprite-manager-template">
+  <fieldset class="sprite-tools">
+    <div class="sprite-actions">
+      <button class="ui-button ui-button--small" data-icon="plus">Add blank</button>
+      <button class="ui-button ui-button--small" data-icon="copy">Duplicate</button>
+      <button class="ui-button ui-button--small" data-icon="arrow-left">Earlier</button>
+      <button class="ui-button ui-button--small" data-icon="arrow-right">Later</button>
+      <button class="ui-button ui-button--small" data-icon="trash-2">Delete</button>
+    </div>
+    <div class="sprite-grid"></div>
+    <div class="ui-help" role="status"></div>
+    <div class="sprite-actions">
+      <button class="ui-button" data-icon="save">Apply sheet</button>
+      <button class="ui-button" data-modal-dismiss>Cancel</button>
+    </div>
+  </fieldset>
+</template>

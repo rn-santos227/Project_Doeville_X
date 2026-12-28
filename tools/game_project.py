@@ -10,14 +10,16 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import uuid
 from zipfile import ZIP_DEFLATED, ZipFile
 
 if __package__:
-  from . import asset_pipeline
+  from . import asset_pipeline, release_runtime
 else:
   import asset_pipeline
+  import release_runtime
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -112,9 +114,10 @@ def copy_content(source, destination, exclude=()):
   shutil.copytree(source, destination, dirs_exist_ok=True, ignore=ignore)
 
 
-def stage(project, engine, destination):
+def stage(project, engine, destination, bundle_runtime=False):
   destination.mkdir()
-  shutil.copy2(engine, destination / (project.id + EXE_SUFFIX))
+  launcher = destination / (project.id + EXE_SUFFIX)
+  shutil.copy2(engine, launcher)
   metadata = {**project.metadata, "config": "config.ini"}
   (destination / "project.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
   shutil.copy2(project.config, destination / "config.ini")
@@ -136,6 +139,13 @@ def stage(project, engine, destination):
       "cmake", f"-Dengine={engine}", f"-Ddestination={destination}",
       "-P", str(ROOT / "cmake" / "BundleWindowsRuntime.cmake"),
     ], check=True)
+  elif bundle_runtime:
+    if sys.platform == "linux":
+      release_runtime.bundle_linux(engine, launcher)
+    elif sys.platform == "darwin":
+      release_runtime.bundle_macos(launcher)
+    else:
+      raise ValueError(f"Release packaging is unsupported on {sys.platform}")
 
 
 def prepare_output(project, output):
@@ -161,15 +171,22 @@ def build(project, engine, output):
   return output / (project.id + EXE_SUFFIX)
 
 
-def package(project, engine, output):
+def package(project, engine, output, bundle_runtime=False):
   if output is None:
-    output = ROOT / "dist" / f"{project.name}-{platform.system().lower()}.zip"
+    target = platform.system().lower()
+    if bundle_runtime:
+      if target == "darwin":
+        target = "macos"
+      machine = platform.machine().lower()
+      arch = {"amd64": "x86_64", "aarch64": "arm64"}.get(machine, machine)
+      target = f"{target}-{arch}"
+    output = ROOT / "dist" / f"{project.name}-{target}.zip"
   if output.suffix.lower() != ".zip":
     raise ValueError("Package output must have a .zip extension")
   output = prepare_output(project, output)
   with tempfile.TemporaryDirectory(prefix=".package-", dir=output.parent) as temporary:
     bundle = Path(temporary) / project.name
-    stage(project, engine, bundle)
+    stage(project, engine, bundle, bundle_runtime)
     archive_path = Path(temporary) / "project.zip"
     with ZipFile(archive_path, "w", compression=ZIP_DEFLATED) as archive:
       for entry in sorted(bundle.rglob("*")):
@@ -206,6 +223,9 @@ def main():
                          / "RelWithDebInfo" / ("project_doeville_x" + EXE_SUFFIX),
                          help="existing native Doeville launcher")
     options.add_argument("--output", type=Path, help="new build directory or ZIP path")
+    if command == "package":
+      options.add_argument("--bundle-runtime", action="store_true",
+                           help="bundle native libraries for distribution")
   args = parser.parse_args()
   try:
     project = load_project(args.project)
@@ -232,8 +252,10 @@ def main():
       raise ValueError(f"Engine executable is missing: {engine}. Build the engine or pass --engine.")
     if not WINDOWS and not os.access(engine, os.X_OK):
       raise ValueError(f"Engine file is not executable: {engine}")
-    command = build if args.command == "build" else package
-    output = command(project, engine, args.output)
+    if args.command == "build":
+      output = build(project, engine, args.output)
+    else:
+      output = package(project, engine, args.output, args.bundle_runtime)
   except (OSError, ValueError, ConfigError, subprocess.CalledProcessError) as error:
     parser.exit(1, f"{parser.prog}: {error}\n")
   print(output)

@@ -1,3 +1,4 @@
+import { saveSheet } from "../services/animations.js";
 import { createReadStream } from "node:fs";
 import { projectClips, readClipUpload } from "../services/animations.js";
 import { readFile, realpath } from "node:fs/promises";
@@ -192,15 +193,17 @@ export async function startStudio(options: StudioOptions) {
         }
         return;
       }
-      if (method === "POST" && pathname === "/api/paint/save") {
+      if (method === "POST" && (pathname === "/api/paint/save" || pathname === "/api/paint/sheet")) {
         if (saving || opening || request.headers["x-studio-project"] !== String(revision) || ["building", "starting", "stopping"].includes(current.playtest.status().phase)) {
           json(response, 409, { error: "Wait for the current save or build, then refresh the project before saving." });
           return;
         }
         saving = true;
         try {
-          const { source } = await readPaintUpload(request);
-          await savePaint(options.python, current.manifest, source);
+          const { source, id, layout } = await readPaintUpload(request);
+          const save = () => savePaint(options.python, current.manifest, source);
+          if (layout) await saveSheet(current.project, id, layout, save);
+          else await save();
           current.project = await inspectProject(options.python, current.manifest);
           revision++;
           json(response, 200, view());

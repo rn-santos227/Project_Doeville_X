@@ -18,9 +18,9 @@ export async function readPaintUpload(request: IncomingMessage) {
     chunks.push(data);
   }
   const source = Buffer.concat(chunks);
-  const payload = JSON.parse(source.toString("utf8")) as { id?: unknown };
+  const payload = JSON.parse(source.toString("utf8")) as { id?: unknown; layout?: import("../../frontend/workspaces/animation/components/animation-sheet/layout.js").Layout };
   if (!payload || typeof payload !== "object" || typeof payload.id !== "string") throw new Error("Enter an asset ID.");
-  return { source, id: payload.id };
+  return { source, id: payload.id, layout: payload.layout };
 }
 
 export async function savePaint(python: string, manifest: string, payload: Buffer) {

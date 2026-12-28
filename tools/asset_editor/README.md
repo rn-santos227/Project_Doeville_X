@@ -47,6 +47,8 @@ The root package keeps one dependency lockfile. `npm run build` builds both side
 
 ## Animate a texture
 
+Select a visible layer and frame, then open **Pivot & hitboxes**. Click the sprite to place the rotation and scale pivot. Choose **Draw box** and drag to add up to 16 body, hurt or attack boxes. Adjust the selected guide in source pixels. Apply updates the draft, then **Save to Project** stores the clip. **Show guides** toggles the preview overlay. Lua exports frame-local pixel coordinates. Combined sheets use the first visible guided layer’s pivot and axis-aligned bounds for all visible boxes. Runtime collision handling is separate.
+
 Set cell sizes that divide the texture evenly and open **Manage sprites**. Add blank or duplicate inserts after the selection. Earlier and Later move cells. **Apply sheet** saves every layer, updates saved project clips and the active browser draft, and resets timeline history. Multi-row sheets pad the final row with transparent cells. Remove references before deleting a used sprite. Re-export external files after layout changes.
 
 Select a populated layer and frame, then choose **Edit frame**. Pixel Art Editor opens the original sprite before motion transforms. **Apply frame** (Ctrl/Cmd+S) updates the project sheet and returns to Animation Studio. Every clip using those pixels sees the change. **Cancel** discards the edit. Apply before reloading, since frame edits are held in memory.

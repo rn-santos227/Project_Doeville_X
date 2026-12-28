@@ -7,6 +7,22 @@ import { decodeArtwork, encodeArtwork } from "../../paint-model.js";
 import type { Artwork, AssetOrigin } from "../../paint-model.js";
 import { artworkFromPNG } from "../paint-files/paint-files.js";
 
+export async function readProjectArtwork(project: StudioProject, id: string) {
+  const asset = project.project.assets.find(item => item.id === id && item.available);
+  if (!asset) throw new Error("Project image unavailable.");
+  const layered = await fetch(`/api/artwork/${encodeURIComponent(id)}?project=${project.revision}`);
+  let next: Artwork;
+  if (layered.ok) next = decodeArtwork(await layered.text());
+  else {
+    if (layered.status !== 404) throw new Error("The project changed. Refresh and reopen the asset.");
+    const response = await fetch(assetMediaUrl(id, project.revision));
+    if (!response.ok) throw new Error("Could not open this graphics source.");
+    next = await artworkFromPNG(await response.blob(), id);
+  }
+  next.origin = { project: project.project.root, id, sha256: asset.sha256, source: asset.source };
+  return next;
+}
+
 interface Options {
   artwork(): Artwork; project(): StudioProject | undefined; ready(): boolean; png(): Promise<Blob>;
   replace(art: Artwork): void; saved(data: StudioProject, id: string): void;
@@ -35,17 +51,8 @@ export function mountPaintProject(options: Options) {
     if (!asset || !asset.available || !["texture", "tileset"].includes(asset.type)) { options.error(new Error("Choose an available graphics asset.")); return; }
     const token = ++loadToken; button("project-open").disabled = true; options.error();
     try {
-      const layered = await fetch(`/api/artwork/${encodeURIComponent(id)}?project=${project.revision}`);
-      let next: Artwork;
-      if (layered.ok) next = decodeArtwork(await layered.text());
-      else {
-        if (layered.status !== 404) throw new Error("The project changed. Refresh and reopen the asset.");
-        const response = await fetch(assetMediaUrl(id, project.revision));
-        if (!response.ok) throw new Error("Could not open this graphics source.");
-        next = await artworkFromPNG(await response.blob(), id);
-      }
+      const next = await readProjectArtwork(project, id);
       if (token !== loadToken || options.project()?.revision !== project.revision) return;
-      next.origin = { project: project.project.root, id, sha256: asset.sha256, source: asset.source };
       if (asset.tileSize) { input("cell-width").value = String(asset.tileSize[0]); input("cell-height").value = String(asset.tileSize[1]); }
       options.replace(next);
     } catch (error) { if (token === loadToken) options.error(error); }

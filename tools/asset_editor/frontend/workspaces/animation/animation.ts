@@ -76,7 +76,7 @@ export function mountAnimation(saved: (data: StudioProject) => void, editFrame: 
   const file = input("file");
   let projectKey = "";
   let ready = false;
-  const clips = mountClips({ serialize, stop, replace(doc) {
+  const clips = mountClips({ image: () => image, serialize, stop, replace(doc) {
     restore(doc);
     get("error").textContent = "";
     saveDraft();
@@ -536,5 +536,5 @@ export function mountAnimation(saved: (data: StudioProject) => void, editFrame: 
   }
   button("manage").disabled = button("slice").disabled = true;
   render();
-  return { setProject, stop };
+  return { setProject, stop() { clips.closePreview(); stop(); } };
 }

@@ -1,9 +1,10 @@
+import type { Guides, GuidedPose } from "../animation-guides/geometry.js";
 import { interpolate, type Pose } from "../animation-stage/motion.js";
 import { limit, type Frame } from "../../clip.js";
 
 // null continues the preceding exposure. false starts an empty exposure.
 export type Key = Pose | null | false;
-export interface Layer { name: string; visible: boolean; keys: Key[] }
+export interface Layer { name: string; visible: boolean; keys: Key[]; guides?: (Guides | null)[] }
 export const maxLayers = 16;
 
 export function baseLayer(frames: Frame[]): Layer {
@@ -62,10 +63,11 @@ export function tweenThrough(layer: Layer, start: number, end: number) {
   return end;
 }
 
-export function composite(layers: Layer[], index: number) {
+export function composite(layers: Layer[], index: number): GuidedPose[] {
   return layers.flatMap(layer => {
     const frame = layer.visible && exposure(layer, index);
-    return frame ? [frame] : [];
+    const guides = layer.guides?.[index];
+    return frame ? [guides ? { ...frame, guides } : frame] : [];
   });
 }
 
@@ -73,13 +75,15 @@ export function insertFrame(frames: Frame[], layers: Layer[], index: number, cop
   frames.splice(index + 1, 0, { ...frames[index]! });
   for (const layer of layers) {
     const pose = exposure(layer, index);
+    layer.guides?.splice(index + 1, 0, structuredClone(layer.guides[index]!));
     layer.keys.splice(index + 1, 0, copy ? (pose ? { ...pose } : false) : null);
   }
 }
 
 export function removeFrame(frames: Frame[], layers: Layer[], index: number) {
   frames.splice(index, 1);
-  for (const { keys } of layers) {
+  for (const { keys, guides } of layers) {
+    guides?.splice(index, 1);
     const removed = keys.splice(index, 1)[0]!;
     if (keys[index] === null) keys[index] = removed;
   }
@@ -87,6 +91,7 @@ export function removeFrame(frames: Frame[], layers: Layer[], index: number) {
 
 export function moveFrame(frames: Frame[], layers: Layer[], index: number, target: number) {
   for (const layer of layers) {
+    layer.guides?.splice(target, 0, layer.guides.splice(index, 1)[0]!);
     const poses = layer.keys.map((_, i) => exposure(layer, i));
     poses.splice(target, 0, poses.splice(index, 1)[0]);
     layer.keys.splice(target, 0, layer.keys.splice(index, 1)[0]!);

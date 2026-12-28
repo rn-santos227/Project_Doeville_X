@@ -1,3 +1,6 @@
+import { mountEffects } from "./components/paint-effects/paint-effects.js";
+import { mountPalettes } from "./components/paint-palette/paint-palette.js";
+import { swapColors } from "./components/paint-palette/palette-model.js";
 import { brush, perfectPen, reflect, type Plot } from "./components/paint-brush/brush-model.js";
 import { mountBrushModes } from "./components/paint-brush/paint-brush.js";
 import { createRenderer } from "./paint-render.js";
@@ -179,6 +182,13 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
   const brushModes = mountBrushModes(renderOverlay, () => !!gesture || !!paths?.pending);
   const paintTools = mountPaintTools(id => attempt(() => chooseTool(id), Boolean(paths?.pending) || id === "hand"));
   const chosenColor = paintTools.color, setColor = paintTools.setColor;
+  mountEffects({ artwork: () => art, selection: () => selection, attempt,
+    apply(next) { const before = art; art = next; commit(before); } });
+  const loadPalettes = mountPalettes({ canvas, setColor, attempt, swap(source, target) {
+    const before = cloneArtwork(art);
+    swapColors(art, source, target, selection);
+    commit(before);
+  } });
   const layersPanel = mountPaintLayers({ artwork: () => art, edit, select: id => attempt(() => { art.active = id; scheduleSave(); renderAll(); }) });
   setButtonIcon(button("animate"), "clapperboard", "Animate saved texture").onclick = () => {
     if (art.origin) options.onAnimate(art.origin.id, slice);
@@ -537,6 +547,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
       if (session && projectKey !== next.project.root) finishFrame();
       project = next;
       projectPanel.setProject(next);
+      void loadPalettes(next);
       if (projectKey === next.project.root) { if (session) renderControls(); return; }
       canvasPan.reset();
       endGesture(true);

@@ -47,6 +47,8 @@ The root package keeps one dependency lockfile. `npm run build` builds both side
 
 ## Animate a texture
 
+Choose **State preview** beside **Save to Project** to test saved clips for the selected texture. Use the displayed shortcuts (1–9, 0, then A–Z), click a clip, or cycle through all clips with the left and right arrow keys. Space pauses or resumes and Escape closes the preview. **Hold to switch** returns to the previous held clip or the last selected clip on release. **Match cycle** keeps the same fraction of elapsed time between loops. Other transitions start on frame one. Preview controls leave the editor draft and playhead unchanged.
+
 Select a timeline frame and choose **Frame events**. Add up to 16 named events with optional text values, such as `footstep` and `left`. Apply to flag the ruler, then save the clip to the project. Duplicate copies events, while Hold adds no events. Playback shows the last events and emits a bubbling `animation-frame-event` for each entry with a one-based frame number, name and optional value. Scrubbing only previews the selection. Lua exports ordered `events` tables for game code to handle.
 
 Select a visible layer and frame, then open **Pivot & hitboxes**. Click the sprite to place the rotation and scale pivot. Choose **Draw box** and drag to add up to 16 body, hurt or attack boxes. Adjust the selected guide in source pixels. Apply updates the draft, then **Save to Project** stores the clip. **Show guides** toggles the preview overlay. Lua exports frame-local pixel coordinates. Combined sheets use the first visible guided layer’s pivot and axis-aligned bounds for all visible boxes. Runtime collision handling is separate.

@@ -1,0 +1,17 @@
+.paint-effects { gap: 4px; }
+.paint-effects .ui-button { flex: 1; padding-inline: 6px; }
+.paint-effect-editor {
+  display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr);
+  canvas {
+    width: 100%; height: min(28vh, 260px); object-fit: contain; image-rendering: pixelated;
+    background: repeating-conic-gradient(#8883 0 25%, #9991 0 50%) 0 / 16px 16px;
+  }
+  [data-replace]:not([hidden]), [data-outline]:not([hidden]) { display: grid; gap: 10px; }
+  .effect-line { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+  .effect-color { display: flex; gap: 8px; }
+  .ui-field, .ui-control { min-width: 0; }
+  .effect-color input[type=color] { width: 54px; height: 34px; padding: 2px; cursor: pointer; }
+  .paint-palette { grid-template-columns: repeat(12, minmax(0,1fr)); max-height: 65px; overflow: auto; padding: 3px; }
+  button[aria-pressed=true] { outline: 1px solid var(--studio-accent); }
+  .ui-help { margin: 0; }
+}

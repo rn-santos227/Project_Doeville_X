@@ -1,0 +1,50 @@
+import { createIcon } from "../../../../components/ui-icon/ui-icon.component.js";
+import { savePaintArtwork } from "../../../../services/studio-api.js";
+import { button, el, input } from "../../paint-dom.js";
+import { encodeArtwork, type Artwork, type Box } from "../../paint-model.js";
+import { canvasPNG } from "../paint-files/paint-files.js";
+import { mergeFrame } from "./frame-model.js";
+
+export interface FrameSource {
+  sheet: Artwork;
+  box: Box;
+  number: number;
+  revision: number;
+}
+
+export function mountFrameControls(apply: () => void, cancel: () => void) {
+  const bar = el("frame-bar");
+  button("frame-apply").prepend(createIcon("save"));
+  button("frame-cancel").prepend(createIcon("x"));
+  button("frame-apply").onclick = apply;
+  button("frame-cancel").onclick = cancel;
+
+  return (session: FrameSource | undefined, pending: boolean) => {
+    bar.hidden = !session;
+    document.querySelector<HTMLElement>(".paint-document")!.hidden = !!session;
+    if (!session) return;
+    const { sheet, box, number } = session;
+    el("frame-title").textContent = `${sheet.origin!.id} · Frame ${number} · ${box.width} × ${box.height} at (${box.x}, ${box.y})`;
+    el("target").textContent = "Editing source pixels";
+    button("frame-apply").disabled = pending;
+    for (const id of ["publish", "open", "new", "resize", "crop", "project-open", "slice-extract",
+      "layer-add", "layer-copy", "layer-up", "layer-down", "layer-merge", "layer-delete"]) button(id).disabled = true;
+    input("layer-name").disabled = input("opacity").disabled = true;
+    for (const row of el("layers").querySelectorAll<HTMLElement>(".paint-layer-row")) {
+      row.draggable = false;
+      for (const control of row.querySelectorAll<HTMLButtonElement>("button:not(.paint-layer-select)")) control.disabled = true;
+    }
+  };
+}
+
+export async function saveFrame(session: FrameSource, frame: Artwork, draw: (art: Artwork, target: HTMLCanvasElement) => void) {
+  const art = mergeFrame(session.sheet, frame, session.box);
+  const origin = art.origin!;
+  const canvas = document.createElement("canvas");
+  draw(art, canvas);
+  const bytes = new Uint8Array(await (await canvasPNG(canvas)).arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return savePaintArtwork({ id: origin.id, mode: "update", kind: "texture", expectedHash: origin.sha256,
+    expectedSource: origin.source, png: btoa(binary), artwork: encodeArtwork(art) }, session.revision);
+}

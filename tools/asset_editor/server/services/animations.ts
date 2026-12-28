@@ -1,3 +1,4 @@
+import { dimensions, remap, type Layout } from "../../frontend/workspaces/animation/components/animation-sheet/layout.js";
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, open, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import type { IncomingMessage } from "node:http";
@@ -80,4 +81,37 @@ export async function projectClips(project: Project, id: string, edit?: { clip: 
     await unlink(temp).catch(() => {});
   }
   return { clips, token: hash(data) };
+}
+
+export async function saveSheet(project: Project, id: string, layout: Layout, save: () => Promise<void>) {
+  dimensions(layout);
+  const folder = path.join(project.root, "animations");
+  await mkdir(folder, { recursive: true });
+  // Validate the directory and asset before constructing a lock path.
+  await projectClips(project, id);
+  const file = path.join(folder, "texture-" + id + ".clips.json");
+  const lock = file + ".lock";
+  const handle = await open(lock, "wx");
+  const temp = path.join(folder, randomUUID() + ".tmp");
+  try {
+    const library = await projectClips(project, id);
+    if (!library.clips.length) return await save();
+    const clips = library.clips.map(doc => remap(doc, layout));
+    const data = JSON.stringify({ version: 1, asset: id, clips }) + "\n";
+    if (Buffer.byteLength(data) > maxBytes) throw new Error("Texture clip library exceeds 16 MB.");
+    const previous = await readFile(file, "utf8");
+    if (hash(previous) !== library.token) throw new Error("Clips changed. Retry the edit.");
+    await writeFile(temp, data, { flag: "wx" });
+    await rename(temp, file);
+    try { await save(); }
+    catch (error) {
+      await writeFile(temp, previous, { flag: "wx" });
+      await rename(temp, file);
+      throw error;
+    }
+  } finally {
+    await handle.close();
+    await unlink(lock);
+    await unlink(temp).catch(() => {});
+  }
 }

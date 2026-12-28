@@ -26,3 +26,16 @@
   #anim-count { color: var(--studio-muted); font: 12px var(--studio-mono); }
   @media (max-width: 980px) { .anim-grid { grid-template-columns: minmax(0, 1fr); } }
 }
+
+.sprite-tools {
+  min-width: 0; border: 0; padding: 0; margin: 0; display: grid; gap: 16px;
+  .sprite-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sprite-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 6px;
+    max-height: 42vh; overflow: auto; padding: 3px;
+    button { flex-direction: column; height: auto; padding: 6px; }
+    button[aria-pressed=true] { outline: 2px solid var(--studio-accent); }
+    canvas { width: 100%; height: 52px; image-rendering: pixelated; object-fit: contain;
+      background: repeating-conic-gradient(#7773 0 25%, #9993 0 50%) 0 / 12px 12px; }
+  }
+}

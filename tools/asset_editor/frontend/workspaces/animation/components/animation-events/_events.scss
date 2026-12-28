@@ -1,0 +1,13 @@
+.frame-events {
+  display: grid; gap: 12px;
+  [data-list] { max-height: 45vh; overflow: auto; }
+  .event-row { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: 8px; padding: 4px; }
+  .ui-field, input { min-width: 0; width: 100%; }
+  .event-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  [role=alert]:empty { display: none; }
+}
+#anim-event-summary { overflow-wrap: anywhere; }
+#anim-track .anim-ruler .has-event {
+  position: relative;
+  .ui-icon { position: absolute; top: 1px; right: 1px; width: 11px; height: 11px; color: #ffca57; fill: currentColor; }
+}

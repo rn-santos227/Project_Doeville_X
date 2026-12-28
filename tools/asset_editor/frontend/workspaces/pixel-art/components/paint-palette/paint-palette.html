@@ -1,0 +1,53 @@
+<div class="palette-picker">
+  <select id="paint-palette-choice" class="ui-control ui-select" aria-label="Active palette"></select>
+  <button type="button" id="paint-manage-palettes" class="ui-button ui-button--small" data-icon="palette">Manage</button>
+</div>
+<template id="paint-palette-template">
+  <div class="palette-editor">
+    <div class="palette-row">
+      <label class="ui-field">Palette name<input id="paint-palette-name" title="Change the name to save a separate palette" class="ui-control" maxlength="64" placeholder="Robot steel"></label>
+      <button class="ui-button ui-button--small" data-icon="file-plus-2" id="paint-palette-new">New</button>
+      <button class="ui-button ui-button--small" data-icon="trash-2" id="paint-palette-delete">Delete</button>
+    </div>
+    <div id="paint-palette-draft" class="paint-palette" role="group" aria-label="Edit swatches"></div>
+    <div class="palette-row">
+      <input type="color" id="paint-palette-color" class="ui-control" aria-label="Swatch color">
+      <input id="paint-palette-hex" class="ui-control" aria-label="Swatch hex" maxlength="7">
+      <button class="ui-button ui-button--small" data-icon="plus" id="paint-palette-add">Add</button>
+      <button class="ui-button ui-button--small" data-icon="replace" id="paint-palette-replace">Replace</button>
+      <button class="ui-button" data-icon="arrow-left" id="paint-palette-left" title="Move earlier"></button>
+      <button class="ui-button" data-icon="arrow-right" id="paint-palette-right" title="Move later"></button>
+      <button class="ui-button" data-icon="minus" id="paint-palette-remove" title="Remove swatch"></button>
+    </div>
+    <div class="palette-row">
+      <label class="ui-field">Extract from<select class="ui-control ui-select" id="paint-palette-source"></select></label>
+      <button class="ui-button ui-button--small" data-icon="pipette" id="paint-palette-extract">Extract colors</button>
+    </div>
+    <div class="palette-row">
+      <label class="ui-field">Ramp from<input type="color" value="#162038" class="ui-control" id="paint-ramp-from"></label>
+      <label class="ui-field">To<input type="color" value="#e4faff" class="ui-control" id="paint-ramp-to"></label>
+      <label class="ui-field">Steps<input class="ui-control" type="number" min="2" max="32" value="5" id="paint-ramp-steps"></label>
+      <button class="ui-button ui-button--small" data-icon="blend" id="paint-palette-ramp">Add ramp</button>
+    </div>
+    <div class="palette-row">
+      <button class="ui-button ui-button--small" data-icon="upload" id="paint-palette-import" title="JSON, HEX or GIMP palette">Import</button>
+      <input type="file" id="paint-palette-file" accept=".json,.hex,.txt,.gpl" hidden>
+      <select class="ui-control ui-select" id="paint-palette-format" aria-label="Export format"><option>JSON</option><option>HEX</option></select>
+      <button class="ui-button ui-button--small" data-icon="download" id="paint-palette-export">Export</button>
+    </div>
+    <details>
+      <summary>Swap colors on active layer</summary>
+      <p class="ui-help">Match each source color to the swatch at the same position above. Respects selection and opacity. Undo restores the artwork.</p>
+      <div class="palette-row">
+        <select class="ui-control ui-select" id="paint-palette-original" aria-label="Source palette"></select>
+        <button class="ui-button ui-button--small" data-icon="repeat" id="paint-palette-swap">Apply swap</button>
+      </div>
+    </details>
+    <div class="ui-help" role="status" id="paint-palette-status"></div>
+    <div class="palette-row">
+      <button class="ui-button ui-button--primary" data-icon="save" id="paint-palette-save">Save to Project</button>
+      <button class="ui-button" data-icon="check" id="paint-palette-use">Use locally</button>
+      <button class="ui-button" data-modal-dismiss>Cancel</button>
+    </div>
+  </div>
+</template>

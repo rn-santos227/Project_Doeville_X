@@ -1,5 +1,7 @@
+import { clipOnto } from "./components/paint-layers/clipping.js";
+
 export type Color = readonly [number, number, number, number];
-export interface Layer { id: string; name: string; visible: boolean; locked: boolean; opacity: number; pixels: Uint8ClampedArray; }
+export interface Layer { id: string; name: string; visible: boolean; locked: boolean; alphaLocked?: boolean; clipped?: boolean; opacity: number; pixels: Uint8ClampedArray; }
 export interface AssetOrigin { project: string; id: string; sha256: string; source?: string; }
 export interface Artwork { version: 1; name: string; width: number; height: number; active: string; layers: Layer[]; origin?: AssetOrigin; }
 export interface Box { x: number; y: number; width: number; height: number; mask?: Uint8Array; }
@@ -31,6 +33,7 @@ export function contains(box: Box, x: number, y: number): boolean {
   return x >= box.x && y >= box.y && x < box.x + box.width && y < box.y + box.height && (!box.mask || box.mask[(y - box.y) * box.width + x - box.x] === 1);
 }
 export function clearPixels(art: Artwork, box: Box) {
+  if (currentLayer(art).alphaLocked) throw new Error("Unlock alpha before changing the layer silhouette.");
   const pixels = currentLayer(art).pixels;
   for (let y = box.y; y < box.y + box.height; y++) {
     if (!box.mask) pixels.fill(0, (y * art.width + box.x) * 4, (y * art.width + box.x + box.width) * 4);
@@ -73,7 +76,13 @@ export function sprayPattern(x: number, y: number, size: number, plot: (x: numbe
 
 export function putPixel(art: Artwork, pixels: Uint8ClampedArray, x: number, y: number, color: Color, clip?: Box) {
   if (x < 0 || y < 0 || x >= art.width || y >= art.height || (clip && !contains(clip, x, y))) return;
-  pixels.set(color, (y * art.width + x) * 4);
+  const offset = (y * art.width + x) * 4;
+  if (currentLayer(art).alphaLocked) {
+    if (!pixels[offset + 3] || !color[3]) return;
+    pixels[offset] = color[0];
+    pixels[offset + 1] = color[1];
+    pixels[offset + 2] = color[2];
+  } else pixels.set(color, offset);
 }
 export function line(x: number, y: number, endX: number, endY: number, plot: (x: number, y: number) => void) {
   const dx = Math.abs(endX - x), dy = -Math.abs(endY - y), sx = x < endX ? 1 : -1, sy = y < endY ? 1 : -1;
@@ -110,6 +119,10 @@ export function floodFill(art: Artwork, x: number, y: number, color: Color, clip
   if (clip && !contains(clip, x, y)) return;
   const offset = (y * art.width + x) * 4;
   const target = Array.from(pixels.subarray(offset, offset + 4));
+  if (currentLayer(art).alphaLocked) {
+    if (!target[3] || !color[3]) return;
+    color = [color[0], color[1], color[2], target[3]];
+  }
   if (target.every((channel, i) => channel === color[i])) return;
   const visited = new Uint8Array(art.width * art.height);
   const queue = new Int32Array(art.width * art.height);
@@ -199,8 +212,10 @@ export function decodeArtwork(source: string): Artwork {
     const binary = atob(layer.pixels);
     if (binary.length !== data.width * data.height * 4) throw new Error("The layer size does not match the canvas.");
     ids.add(layer.id);
+    if (layer.clipped !== undefined && (typeof layer.clipped !== "boolean" || (layer.clipped && layer === data.layers[0]))) throw new Error("Invalid clipping mask.");
+    if (layer.alphaLocked !== undefined && typeof layer.alphaLocked !== "boolean") throw new Error("Invalid alpha lock.");
     if (layer.locked !== undefined && typeof layer.locked !== "boolean") throw new Error("Invalid layer lock.");
-    return { id: layer.id, name: layer.name, visible: layer.visible, locked: layer.locked === true, opacity: layer.opacity, pixels: Uint8ClampedArray.from(binary, char => char.charCodeAt(0)) };
+    return { id: layer.id, name: layer.name, visible: layer.visible, locked: layer.locked === true, ...(layer.clipped ? { clipped: true } : {}), ...(layer.alphaLocked ? { alphaLocked: true } : {}), opacity: layer.opacity, pixels: Uint8ClampedArray.from(binary, char => char.charCodeAt(0)) };
   });
   if (!ids.has(data.active)) throw new Error("The active layer is missing.");
   let origin: AssetOrigin | undefined;
@@ -216,7 +231,16 @@ export function decodeArtwork(source: string): Artwork {
 export function mergeLayerDown(art: Artwork) {
   const index = art.layers.findIndex(layer => layer.id === art.active);
   const top = art.layers[index], below = art.layers[index - 1];
-  if (!top || !below || !top.visible || !below.visible || top.locked || below.locked) throw new Error("Merge needs two visible, unlocked layers.");
+  if (!top || !below || !top.visible || !below.visible || top.locked || below.locked || top.alphaLocked || below.alphaLocked) throw new Error("Merge needs two visible, unlocked layers.");
+  if (top.clipped && !below.clipped) {
+    clipOnto(below.pixels, top);
+    art.layers.splice(index, 1);
+    art.active = below.id;
+    return;
+  }
+  if (!top.clipped && (below.clipped || art.layers[index + 1]?.clipped)) {
+    throw new Error("Merge the clipped details into their base first.");
+  }
   const pixels = new Uint8ClampedArray(top.pixels.length);
   for (let i = 0; i < pixels.length; i += 4) {
     const a = top.pixels[i + 3]! / 255 * top.opacity, b = below.pixels[i + 3]! / 255 * below.opacity, alpha = a + b * (1 - a);

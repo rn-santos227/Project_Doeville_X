@@ -386,6 +386,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
       }
       if (!["select", "lasso", "polygon-lasso"].includes(tool)) editable();
       if (tool === "curve" || tool === "polygon" || tool === "polygon-lasso") { paths!.click(tool, x, y, event.altKey ? "subtract" : event.shiftKey ? "add" : "replace"); return; }
+      if ((tool === "move" || tool === "eraser") && currentLayer(art).alphaLocked) throw new Error("Unlock alpha to move or erase pixels.");
       if (tool === "move" && (!selection || !contains(selection, x, y))) throw new Error("Select an area first, then drag inside it with Move.");
       const mirrors = brushOptions();
       const color: Color = tool === "eraser" ? [0, 0, 0, 0] : chosenColor();

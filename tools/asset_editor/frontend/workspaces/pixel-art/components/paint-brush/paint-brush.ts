@@ -2,7 +2,7 @@ import { createIcon } from "../../../../components/ui-icon/ui-icon.component.js"
 import { button, el, input } from "../../paint-dom.js";
 import type { Tool } from "../paint-tools/paint-tools.js";
 
-const drawing: Tool[] = ["pen", "eraser", "spray", "bucket", "line", "curve", "rectangle", "ellipse", "polygon"];
+const drawing: Tool[] = ["pen", "dither", "shade", "eraser", "spray", "bucket", "line", "curve", "rectangle", "ellipse", "polygon"];
 
 export function mountBrushModes(refresh: () => void, busy: () => boolean) {
   const horizontal = button("mirror-x"), vertical = button("mirror-y"), perfect = button("perfect");

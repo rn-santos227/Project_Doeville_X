@@ -1,3 +1,4 @@
+import { compositeLayers } from "./components/paint-layers/clipping.js";
 import type { Artwork } from "./paint-model.js";
 
 export function createRenderer() {
@@ -10,9 +11,8 @@ export function createRenderer() {
     }
     if (scratch.width !== source.width || scratch.height !== source.height) { scratch.width = source.width; scratch.height = source.height; }
     ctx.clearRect(0, 0, source.width, source.height);
-    for (const layer of source.layers) {
-      if (!layer.visible || !layer.opacity) continue;
-      scratchContext.putImageData(new ImageData(new Uint8ClampedArray(layer.pixels), source.width, source.height), 0, 0);
+    for (const layer of compositeLayers(source.layers)) {
+      scratchContext.putImageData(new ImageData(layer.pixels, source.width, source.height), 0, 0);
       ctx.globalAlpha = layer.opacity;
       ctx.drawImage(scratch, 0, 0);
     }

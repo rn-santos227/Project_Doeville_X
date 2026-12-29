@@ -1,0 +1,7 @@
+.paint-tone:not([hidden]), .paint-tone label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.paint-tone[hidden], #paint-second-color[hidden] { display: none; }
+#paint-second-color { width: 36px; height: 30px; }
+#paint-pattern {
+  width: 32px; height: 32px; image-rendering: pixelated;
+  background: repeating-conic-gradient(#8883 0 25%, #9991 0 50%) 0 / 12px 12px;
+}

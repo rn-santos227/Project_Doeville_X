@@ -1,0 +1,16 @@
+<div class="paint-tone" id="paint-dither-options" role="group" aria-label="Dither options" hidden>
+  <canvas id="paint-pattern" width="8" height="8" aria-label="Dither pattern"></canvas>
+  <label>Density <select class="ui-control ui-select" id="paint-density">
+    <option value="2">12.5%</option><option value="4">25%</option><option value="6">37.5%</option>
+    <option value="8" selected>50%</option><option value="10">62.5%</option><option value="12">75%</option><option value="14">87.5%</option>
+  </select></label>
+  <button class="ui-button ui-button--small" type="button" data-icon="contrast" id="paint-reverse-pattern" aria-pressed="false" title="Reverse the pattern (Shift)">Reverse</button>
+  <button class="ui-button ui-button--small" type="button" data-icon="blend" id="paint-two-colors" aria-pressed="false" title="Fill gaps with a second color">Two colors</button>
+  <input type="color" id="paint-second-color" class="ui-control" value="#131d31" aria-label="Second color" hidden>
+</div>
+<div class="paint-tone" id="paint-shade-options" role="group" aria-label="Shading options" hidden>
+  <button class="ui-button ui-button--small" type="button" data-icon="sun" id="paint-lighten" aria-pressed="false">Lighten</button>
+  <button class="ui-button ui-button--small" type="button" data-icon="moon" id="paint-darken" aria-pressed="true">Darken</button>
+  <label>Strength <input class="ui-control" type="number" min="1" max="100" value="20" id="paint-strength" aria-label="Shade strength">%</label>
+  <span>Shift reverses</span>
+</div>

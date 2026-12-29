@@ -1,3 +1,5 @@
+import { attachTooltip } from "../../../../components/ui-tooltip/ui-tooltip.component.js";
+import { normalizeBase } from "./clipping.js";
 import { createButton } from "../../../../components/ui-button/ui-button.component.js";
 import { setButtonIcon } from "../../../../components/ui-icon/ui-icon.component.js";
 import { button, el, input } from "../../paint-dom.js";
@@ -11,13 +13,16 @@ export function mountPaintLayers({ artwork, edit, select }: Options) {
   function reorder(from: string, to: string) {
     edit(() => {
       const art = artwork(), start = art.layers.findIndex(layer => layer.id === from), end = art.layers.findIndex(layer => layer.id === to);
-      if (start >= 0 && end >= 0 && start !== end) { const [layer] = art.layers.splice(start, 1); art.layers.splice(end, 0, layer!); }
+      if (start >= 0 && end >= 0 && start !== end) { const [layer] = art.layers.splice(start, 1); art.layers.splice(end, 0, layer!); normalizeBase(art.layers); }
     });
   }
   button("layer-add").addEventListener("click", () => edit(() => {
     const art = artwork(); checkSize(art.width, art.height, art.layers.length + 1);
     const layer = newLayer(art.width, art.height, `Layer ${art.layers.length + 1}`);
-    art.layers.splice(art.layers.findIndex(item => item.id === art.active) + 1, 0, layer); art.active = layer.id;
+    const insert = art.layers.findIndex(item => item.id === art.active) + 1;
+    // A blank layer inserted inside a stack must not hide the details above it.
+    if (art.layers[insert]?.clipped) layer.clipped = true;
+    art.layers.splice(insert, 0, layer); art.active = layer.id;
   }));
   button("layer-copy").addEventListener("click", () => edit(() => {
     const art = artwork(); checkSize(art.width, art.height, art.layers.length + 1);
@@ -26,7 +31,7 @@ export function mountPaintLayers({ artwork, edit, select }: Options) {
   }));
   button("layer-delete").addEventListener("click", () => edit(() => {
     const art = artwork(); if (art.layers.length === 1 || currentLayer(art).locked) return;
-    const index = art.layers.findIndex(layer => layer.id === art.active); art.layers.splice(index, 1); art.active = art.layers[Math.max(0, index - 1)]!.id;
+    const index = art.layers.findIndex(layer => layer.id === art.active); art.layers.splice(index, 1); normalizeBase(art.layers); art.active = art.layers[Math.max(0, index - 1)]!.id;
   }));
   for (const [id, delta] of [["layer-up", 1], ["layer-down", -1]] as const) button(id).addEventListener("click", () => {
     const art = artwork(), index = art.layers.findIndex(layer => layer.id === art.active), next = art.layers[index + delta];
@@ -58,14 +63,29 @@ export function mountPaintLayers({ artwork, edit, select }: Options) {
       const label = document.createElement("span"); label.textContent = layer.name; node.append(thumb, label); node.addEventListener("click", () => select(layer.id));
       const lock = setButtonIcon(createButton({ variant: "quiet" }), layer.locked ? "lock-keyhole" : "lock-keyhole-open", `${layer.locked ? "Unlock" : "Lock"} ${layer.name}`);
       lock.setAttribute("aria-pressed", String(layer.locked)); lock.addEventListener("click", () => edit(() => { layer.locked = !layer.locked; }));
-      row.append(visible, node, lock); return row;
+      const alpha = setButtonIcon(createButton({ variant: "quiet" }), "grid-2x2", "Alpha lock · " + layer.name);
+      alpha.classList.add("paint-alpha-lock");
+      attachTooltip(alpha, "Paint existing pixels while preserving transparency.");
+
+      alpha.setAttribute("aria-pressed", String(!!layer.alphaLocked));
+      alpha.addEventListener("click", () => edit(() => { layer.alphaLocked = !layer.alphaLocked; }));
+      const clip = setButtonIcon(createButton({ variant: "quiet" }), "arrow-down", "Clipping mask · " + layer.name);
+      clip.classList.add("paint-clip");
+      const bottom = layer === art.layers[0];
+      clip.disabled = bottom || layer.locked;
+      clip.setAttribute("aria-pressed", String(!!layer.clipped));
+      attachTooltip(clip, bottom ? "A mask needs a layer below." : layer.locked ? "Unlock this layer first." :
+        layer.clipped ? "Release the mask to reveal all pixels." : "Show detail only inside the nearest unclipped layer below.");
+      clip.onclick = () => edit(() => { layer.clipped = !layer.clipped; });
+      row.append(visible, node, clip, alpha, lock); return row;
     }));
     if (!list.childElementCount) { const empty = document.createElement("p"); empty.className = "ui-help"; empty.textContent = "No matching layers."; list.append(empty); }
     input("layer-name").value = active.name; input("opacity").value = String(Math.round(active.opacity * 100)); el("opacity-value").textContent = `${input("opacity").value}%`;
     const index = art.layers.indexOf(active), below = art.layers[index - 1];
     button("layer-up").disabled = index === art.layers.length - 1; button("layer-down").disabled = index === 0;
     button("layer-delete").disabled = art.layers.length === 1 || active.locked;
-    button("layer-merge").disabled = !below || !active.visible || !below.visible || active.locked || below.locked;
+    button("layer-merge").disabled = !below || !active.visible || !below.visible || active.locked || below.locked || !!active.alphaLocked || !!below.alphaLocked ||
+      (!active.clipped && !!(below.clipped || art.layers[index + 1]?.clipped));
     const full = art.layers.length >= MAX_LAYERS || art.width * art.height * (art.layers.length + 1) > MAX_PIXELS;
     button("layer-add").disabled = button("layer-copy").disabled = full;
     el("layer-count").textContent = `${art.layers.length} / ${MAX_LAYERS}`;

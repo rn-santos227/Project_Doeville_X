@@ -1,5 +1,6 @@
 @use "tokens" as *;
 @use "base";
+@use "../components/ui-tooltip/ui-tooltip.component" as ui-tooltip;
 @use "../components/ui-button/ui-button.component" as ui-button;
 @use "../components/ui-field/ui-field.component" as ui-field;
 @use "../components/ui-select/ui-select.component" as ui-select;

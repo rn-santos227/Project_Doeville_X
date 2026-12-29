@@ -30,6 +30,7 @@ export function outline(art: Artwork, to: string, thickness: number, inside: boo
   if (!Number.isInteger(thickness) || thickness < 1 || thickness > 32) throw new Error("Use 1–32 pixels for thickness.");
   const layer = currentLayer(art);
   if (layer.locked || !layer.visible) throw new Error("Choose a visible unlocked layer.");
+  if (layer.alphaLocked && !inside) throw new Error("Unlock alpha to add an outer outline.");
   const { width, height } = art, { pixels } = layer, rgb = channels(to);
   const mask = new Uint8Array(width * height);
   const source = silhouette ?? pixels;

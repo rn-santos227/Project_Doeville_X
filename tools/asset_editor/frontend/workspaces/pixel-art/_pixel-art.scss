@@ -1,3 +1,4 @@
+@use "components/paint-tone/tone";
 @use "components/paint-effects/effects";
 @use "components/paint-palette/palette";
 @use "components/paint-tools/paint-tools";
@@ -45,3 +46,5 @@
   .paint-inspector { grid-template-columns: minmax(0, 1fr); }
   .paint-tools .paint-tool-grid { grid-template-columns: repeat(5, 1fr); }
 }
+
+#paint-tile-preview { width: 100%; flex: none; image-rendering: pixelated; background: repeating-conic-gradient(#303738 0% 25%, #242a2b 0% 50%) 0 0 / 16px 16px; }

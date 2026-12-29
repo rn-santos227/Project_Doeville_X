@@ -32,7 +32,7 @@ export function mountFrameControls(apply: () => void, cancel: () => void) {
     input("layer-name").disabled = input("opacity").disabled = true;
     for (const row of el("layers").querySelectorAll<HTMLElement>(".paint-layer-row")) {
       row.draggable = false;
-      for (const control of row.querySelectorAll<HTMLButtonElement>("button:not(.paint-layer-select)")) control.disabled = true;
+      for (const control of row.querySelectorAll<HTMLButtonElement>("button:not(.paint-layer-select, .paint-alpha-lock)")) control.disabled = true;
     }
   };
 }

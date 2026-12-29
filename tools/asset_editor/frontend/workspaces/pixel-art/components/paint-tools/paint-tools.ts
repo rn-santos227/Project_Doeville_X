@@ -3,13 +3,13 @@ import { setButtonIcon } from "../../../../components/ui-icon/ui-icon.component.
 import { button, el, input } from "../../paint-dom.js";
 import type { Color } from "../../paint-model.js";
 
-export type Tool = "pen" | "spray" | "eraser" | "bucket" | "eyedropper" | "line" | "rectangle" | "ellipse" | "select" | "move" | "slice" | "hand" | "wand" | "curve" | "polygon" | "lasso" | "polygon-lasso";
-export const tools: [Tool, string, string, string][] = [["pen", "Pen", "B", "pencil"], ["spray", "Spray", "A", "spray-can"], ["eraser", "Eraser", "E", "eraser"], ["bucket", "Bucket", "G", "paint-bucket"], ["eyedropper", "Pick Color", "I", "pipette"], ["line", "Line", "L", "minus"], ["curve", "Curve", "Q", "spline"], ["polygon", "Polygon", "P", "pentagon"], ["rectangle", "Rectangle", "R", "square"], ["ellipse", "Ellipse", "O", "circle"], ["select", "Select", "S", "square-dashed"], ["lasso", "Lasso", "F", "lasso"], ["polygon-lasso", "Polygonal Lasso", "K", "lasso-select"], ["wand", "Magic Wand", "W", "wand-sparkles"], ["move", "Move", "V", "move"], ["slice", "Slice", "C", "scissors"], ["hand", "Hand", "H", "hand"]];
+export type Tool = "pen" | "dither" | "shade" | "spray" | "eraser" | "bucket" | "eyedropper" | "line" | "rectangle" | "ellipse" | "select" | "move" | "slice" | "hand" | "wand" | "curve" | "polygon" | "lasso" | "polygon-lasso";
+export const tools: [Tool, string, string, string][] = [["pen", "Pen", "B", "pencil"], ["spray", "Spray", "A", "spray-can"], ["dither", "Dither", "D", "grid-3x3"], ["shade", "Shade", "T", "sun-moon"], ["eraser", "Eraser", "E", "eraser"], ["bucket", "Bucket", "G", "paint-bucket"], ["eyedropper", "Pick Color", "I", "pipette"], ["line", "Line", "L", "minus"], ["curve", "Curve", "Q", "spline"], ["polygon", "Polygon", "P", "pentagon"], ["rectangle", "Rectangle", "R", "square"], ["ellipse", "Ellipse", "O", "circle"], ["select", "Select", "S", "square-dashed"], ["lasso", "Lasso", "F", "lasso"], ["polygon-lasso", "Polygonal Lasso", "K", "lasso-select"], ["wand", "Magic Wand", "W", "wand-sparkles"], ["move", "Move", "V", "move"], ["slice", "Slice", "C", "scissors"], ["hand", "Hand", "H", "hand"]];
 
-export function mountPaintTools(onTool: (tool: Tool) => void) {
+export function mountPaintTools(onTool: (tool: Tool) => void, colorChanged?: () => void) {
   function setColor(hex: string, alpha = Number(input("alpha").value)) {
     input("color").value = hex; input("hex").value = hex; input("hex").setCustomValidity("");
-    input("alpha").value = String(alpha); el("alpha-value").textContent = `${Math.round(alpha / 255 * 100)}%`;
+    input("alpha").value = String(alpha); colorChanged?.(); el("alpha-value").textContent = `${Math.round(alpha / 255 * 100)}%`;
   }
   for (const [id, label, shortcut, icon] of tools) {
     const node = setButtonIcon(createButton(), icon, `${label} (${shortcut})`);

@@ -1,9 +1,13 @@
-import { currentLayer, putPixel, type Artwork, type Box, type Color } from "../../paint-model.js";
+import { wrapCoordinate, currentLayer, putPixel, type Artwork, type Box, type Color } from "../../paint-model.js";
 
-export interface Mirrors { horizontal: boolean; vertical: boolean }
+export interface Mirrors { horizontal: boolean; vertical: boolean; wrap?: boolean }
 export type Plot = (x: number, y: number) => void;
 
 export function reflect({ width, height }: Artwork, mirrors: Mirrors, plot: Plot): Plot {
+  if (mirrors.wrap) {
+    const paint = plot;
+    plot = (x, y) => paint(wrapCoordinate(x, width), wrapCoordinate(y, height));
+  }
   if (!mirrors.horizontal && !mirrors.vertical) return plot;
   return (x, y) => {
     const mx = width - 1 - x, my = height - 1 - y;
@@ -19,13 +23,16 @@ export function reflect({ width, height }: Artwork, mirrors: Mirrors, plot: Plot
 export function brush(art: Artwork, mirrors: Mirrors, color: Color, size: number, clip?: Box) {
   const pixels = currentLayer(art).pixels;
   const pixel = reflect(art, mirrors, (x, y) => putPixel(art, pixels, x, y, color, clip));
+  return { pixel, stamp: squareStamp(size, pixel) };
+}
+
+export function squareStamp(size: number, pixel: Plot): Plot {
   const first = -Math.floor(size / 2);
-  const stamp: Plot = size === 1 ? pixel : (x, y) => {
+  return size === 1 ? pixel : (x, y) => {
     for (let row = first; row < first + size; row++) {
       for (let col = first; col < first + size; col++) pixel(x + col, y + row);
     }
   };
-  return { pixel, stamp };
 }
 
 // Keep the last dot provisional. Restore its exact previous RGBA on an L turn,

@@ -33,6 +33,9 @@ namespace {
 #ifdef _WIN32
   HANDLE reportFile = INVALID_HANDLE_VALUE;
   HANDLE dumpFile = INVALID_HANDLE_VALUE;
+#ifdef __MINGW32__
+  LPTOP_LEVEL_EXCEPTION_FILTER previousFilter = nullptr;
+#endif
 #else
   int reportFile = -1;
 #endif
@@ -74,6 +77,15 @@ namespace {
   }
 #ifdef _WIN32
   LONG WINAPI nativeFault(EXCEPTION_POINTERS* info) noexcept {
+#ifdef __MINGW32__
+    // MinGW's runtime filter lets GCC resume unwinding and call std::terminate
+    // with the original exception. Keep native faults on our minidump path.
+    constexpr DWORD gccException = 0x20474343;
+    if (info->ExceptionRecord->ExceptionCode == gccException && previousFilter) {
+      const LONG result = previousFilter(info);
+      if (result != EXCEPTION_CONTINUE_SEARCH) return result;
+    }
+#endif
     if (fatalActive.test_and_set()) return EXCEPTION_EXECUTE_HANDLER;
     fatalHeader("Windows exception");
     writeText("\ncode: 0x"); writeNumber(info->ExceptionRecord->ExceptionCode);
@@ -151,7 +163,11 @@ void CrashReporter::install(const std::string& directory) noexcept {
       writeText("platform: Windows\nmodule_base: 0x");
       writeNumber(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)));
       writeText("\n");
+#ifdef __MINGW32__
+      previousFilter = SetUnhandledExceptionFilter(nativeFault);
+#else
       SetUnhandledExceptionFilter(nativeFault);
+#endif
       // Suppress the OS crash dialog; diagnostics are written before termination.
       SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
 #endif

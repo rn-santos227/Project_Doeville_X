@@ -7,6 +7,7 @@
     <div class="ui-card paint-main">
       <div class="paint-toolbar">
         <div class="ui-row"><button class="ui-button ui-button--small" id="paint-undo" type="button" title="Undo (Ctrl/Cmd Z)">Undo</button><button class="ui-button ui-button--small" id="paint-redo" type="button" title="Redo (Ctrl/Cmd Shift Z)">Redo</button></div>
+        <!-- include:workspaces/pixel-art/components/paint-tiles/paint-tiles.html -->
         <div class="ui-row"><button id="paint-grid" class="ui-button ui-button--small" type="button" aria-pressed="true">Pixel Grid</button><button class="ui-button ui-button--small" id="paint-zoom-out" type="button">Zoom Out</button><label class="paint-zoom"><span class="sr-only">Zoom</span><select class="ui-control ui-select" id="paint-zoom" aria-label="Canvas zoom"><option value="0.25">25%</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option><option value="8" selected>800%</option><option value="12">1200%</option><option value="16">1600%</option><option value="32">3200%</option></select></label><button class="ui-button ui-button--small" id="paint-zoom-in" type="button">Zoom In</button><button class="ui-button ui-button--small" id="paint-fit" type="button">Fit</button><button class="ui-button ui-button--small" id="paint-help" type="button" data-modal-open="paint-help-modal">Help</button></div>
       </div>
       <!-- include:workspaces/pixel-art/components/paint-tools/paint-tool-options.html -->
@@ -30,6 +31,7 @@
       <!-- include:workspaces/pixel-art/components/paint-transform/paint-transform.html -->
     </div>
     <aside class="paint-inspector ui-stack">
+      <canvas id="paint-tile-preview" hidden aria-label="Live 3 by 3 tiled preview"></canvas>
       <!-- include:workspaces/pixel-art/components/paint-layers/paint-layers.html -->
       <!-- include:workspaces/pixel-art/components/paint-tools/paint-colors.html -->
     <!-- include:workspaces/pixel-art/components/paint-slicer/paint-slicer.html -->

@@ -1,3 +1,4 @@
+import { mountEditorTooltips } from "./components/ui-tooltip/ui-tooltip.component.js";
 import type { Asset, AssetType, PlaytestAction, PlaytestStatus, ProjectFolders, StudioProject } from "../shared/contracts.js";
 import { mountAnimation } from "./workspaces/animation/animation.js";
 import { createButton } from "./components/ui-button/ui-button.component.js";
@@ -6,6 +7,8 @@ import { createModal } from "./components/ui-modal/ui-modal.component.js";
 import { navigate, startNavigation } from "./composables/use-navigation.js";
 import { isActivePlaytest, usePlaytest } from "./composables/use-playtest.js";
 import { assetMediaUrl, getProjectFolders, getStudioProject, openStudioProject } from "./services/studio-api.js";
+
+mountEditorTooltips();
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const importModal = createModal({

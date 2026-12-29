@@ -1,0 +1,34 @@
+.ui-tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: visible;
+  pointer-events: none;
+  background: var(--studio-control);
+  border: 1px solid var(--studio-success-border);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px #0006;
+  color: var(--studio-text);
+  font-size: 12px;
+  line-height: 1.45;
+
+  width: fit-content;
+  max-width: min(216px, calc(100vw - 16px));
+  overflow-wrap: anywhere;
+  strong { display: block; color: var(--studio-accent); font-size: 13px; }
+  strong[aria-hidden="true"] { margin-bottom: 2px; }
+  &::after {
+    content: "";
+    position: absolute;
+    left: var(--arrow-x);
+    bottom: -5px;
+    width: 9px;
+    height: 9px;
+    transform: translateX(-50%) rotate(45deg);
+    background: inherit;
+    border-right: inherit;
+    border-bottom: inherit;
+  }
+  &--below::after { top: -5px; bottom: auto; transform: translateX(-50%) rotate(225deg); }
+}

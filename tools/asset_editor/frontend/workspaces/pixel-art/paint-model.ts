@@ -101,7 +101,11 @@ export function shape(kind: "rectangle" | "ellipse", box: Box, filled: boolean, 
     if (inside(col, row) && (filled || !inside(col - 1, row) || !inside(col + 1, row) || !inside(col, row - 1) || !inside(col, row + 1))) plot(x + col, y + row);
   }
 }
-export function floodFill(art: Artwork, x: number, y: number, color: Color, clip?: Box) {
+export function wrapCoordinate(value: number, length: number) {
+  return ((value % length) + length) % length;
+}
+
+export function floodFill(art: Artwork, x: number, y: number, color: Color, clip?: Box, wrap = false) {
   const pixels = currentLayer(art).pixels;
   if (clip && !contains(clip, x, y)) return;
   const offset = (y * art.width + x) * 4;
@@ -111,6 +115,7 @@ export function floodFill(art: Artwork, x: number, y: number, color: Color, clip
   const queue = new Int32Array(art.width * art.height);
   let head = 0, tail = 0;
   const visit = (px: number, py: number) => {
+    if (wrap) { px = wrapCoordinate(px, art.width); py = wrapCoordinate(py, art.height); }
     if (px < 0 || py < 0 || px >= art.width || py >= art.height || (clip && !contains(clip, px, py))) return;
     const index = py * art.width + px;
     if (visited[index]) return;

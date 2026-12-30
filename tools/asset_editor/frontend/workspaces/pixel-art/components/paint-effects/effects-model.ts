@@ -10,7 +10,7 @@ function channels(hex: string) {
 export function replaceColor(art: Artwork, from: string, to: string, tolerance: number, all: boolean, selection?: Box) {
   if (!Number.isInteger(tolerance) || tolerance < 0 || tolerance > 255) throw new Error("Use a tolerance from 0 to 255.");
   const [r, g, b] = channels(from), rgb = channels(to);
-  const layers = (all ? art.layers : [currentLayer(art)]).filter(l => l.visible && !l.locked);
+  const layers = (all ? art.layers : [currentLayer(art)]).filter(l => l.visible && !l.locked && !l.group?.hidden && !l.group?.locked);
   if (!layers.length) throw new Error("Choose a visible unlocked layer.");
   let changed = 0;
   for (const { pixels } of layers) {
@@ -29,7 +29,7 @@ export function replaceColor(art: Artwork, from: string, to: string, tolerance: 
 export function outline(art: Artwork, to: string, thickness: number, inside: boolean, selection?: Box, silhouette?: Uint8ClampedArray) {
   if (!Number.isInteger(thickness) || thickness < 1 || thickness > 32) throw new Error("Use 1–32 pixels for thickness.");
   const layer = currentLayer(art);
-  if (layer.locked || !layer.visible) throw new Error("Choose a visible unlocked layer.");
+  if (layer.group?.locked || layer.group?.hidden || layer.locked || !layer.visible) throw new Error("Choose a visible unlocked layer.");
   if (layer.alphaLocked && !inside) throw new Error("Unlock alpha to add an outer outline.");
   const { width, height } = art, { pixels } = layer, rgb = channels(to);
   const mask = new Uint8Array(width * height);

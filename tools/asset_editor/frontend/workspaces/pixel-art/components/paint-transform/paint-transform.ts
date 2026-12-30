@@ -27,7 +27,7 @@ export function mountPaintTransform(options: Options) {
   let session: { before: Artwork; source: Box; pose: TransformPose; ratio: { width: number; height: number } } | undefined;
   let drag: { pointer: number; handle: TransformHandle; pose: TransformPose; x: number; y: number } | undefined;
   let frame: number | undefined;
-  function enabled() { const layer = currentLayer(options.artwork()); return options.enabled() && layer.visible && !layer.locked && !layer.alphaLocked; }
+  function enabled() { const layer = currentLayer(options.artwork()); return options.enabled() && layer.visible && !layer.locked && !layer.group?.hidden && !layer.group?.locked && !layer.alphaLocked; }
   function begin() {
     if (session) return true;
     const source = options.selection(); if (!source || !enabled()) return false;

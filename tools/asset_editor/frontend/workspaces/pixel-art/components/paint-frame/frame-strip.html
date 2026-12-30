@@ -1,0 +1,14 @@
+<section id="paint-strip" aria-label="Frame strip" hidden>
+  <div class="ui-row">
+    <button type="button" class="ui-button ui-button--small" id="paint-strip-prev">Previous frame</button>
+    <output id="paint-strip-index"></output>
+    <button type="button" class="ui-button ui-button--small" id="paint-strip-next">Next frame</button>
+    <button type="button" class="ui-button ui-button--small" id="paint-onion" aria-pressed="false">Onion skin</button>
+    <div class="ui-row" id="paint-onion-options" hidden>
+      <button type="button" class="ui-button ui-button--small" id="paint-onion-before" aria-pressed="true">Previous</button>
+      <button type="button" class="ui-button ui-button--small" id="paint-onion-after" aria-pressed="true">Next</button>
+      <label>Opacity <input id="paint-onion-opacity" type="range" min="0" max="100" value="35" aria-label="Onion skin opacity"> <output id="paint-onion-value">35%</output></label>
+    </div>
+  </div>
+  <div id="paint-strip-list" role="group" aria-label="Sheet frames"></div>
+</section>

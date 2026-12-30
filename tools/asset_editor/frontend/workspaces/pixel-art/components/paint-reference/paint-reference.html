@@ -1,0 +1,20 @@
+<section id="paint-reference" class="paint-reference" aria-label="Reference image controls" hidden>
+  <div class="ui-row">
+    <select class="ui-control ui-select" id="paint-ref-asset" aria-label="Reference project image"></select>
+    <button class="ui-button ui-button--small" type="button" id="paint-ref-load">Load project reference</button>
+    <button class="ui-button ui-button--small" type="button" id="paint-ref-local">Open local reference</button>
+    <input type="file" id="paint-ref-file" accept="image/png,image/jpeg,image/webp" hidden>
+    <span class="ui-help" role="status" id="paint-ref-status">Choose a project image or local file. References are temporary and excluded from exports.</span>
+  </div>
+  <div class="ui-row" id="paint-ref-controls" hidden>
+    <button class="ui-button ui-button--small" type="button" id="paint-ref-eye" aria-pressed="true">Show reference</button>
+    <button class="ui-button ui-button--small" type="button" id="paint-ref-move" aria-pressed="false">Move reference</button>
+    <label>Opacity <input type="range" id="paint-ref-opacity" aria-label="Reference opacity" min="0" max="100" value="40"><output id="paint-ref-percent">40%</output></label>
+    <label>Scale % <input class="ui-control" type="number" id="paint-ref-scale" aria-label="Reference scale" min="0.01" max="3200" step="any" value="100"></label>
+    <label>X <input class="ui-control" type="number" id="paint-ref-x" aria-label="Reference X" value="0"></label>
+    <label>Y <input class="ui-control" type="number" id="paint-ref-y" aria-label="Reference Y" value="0"></label>
+    <button class="ui-button ui-button--small" type="button" id="paint-ref-fit">Fit reference</button>
+    <button class="ui-button ui-button--small" type="button" id="paint-ref-reset">Reset reference</button>
+    <button class="ui-button ui-button--small" type="button" id="paint-ref-remove">Remove reference</button>
+  </div>
+</section>

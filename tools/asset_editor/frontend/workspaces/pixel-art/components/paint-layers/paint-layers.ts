@@ -1,4 +1,6 @@
 import { attachTooltip } from "../../../../components/ui-tooltip/ui-tooltip.component.js";
+import { groupRow } from "./group-row.js";
+import { groupLayer, moveLayer } from "./groups.js";
 import { normalizeBase } from "./clipping.js";
 import { createButton } from "../../../../components/ui-button/ui-button.component.js";
 import { setButtonIcon } from "../../../../components/ui-icon/ui-icon.component.js";
@@ -6,19 +8,25 @@ import { button, el, input } from "../../paint-dom.js";
 import { checkSize, currentLayer, MAX_LAYERS, MAX_PIXELS, mergeLayerDown, newLayer } from "../../paint-model.js";
 import type { Artwork } from "../../paint-model.js";
 
-interface Options { artwork(): Artwork; edit(action: () => void): void; select(id: string): void; }
-export function mountPaintLayers({ artwork, edit, select }: Options) {
+interface Options { refresh(): void; artwork(): Artwork; edit(action: () => void): void; select(id: string): void; }
+export function mountPaintLayers({ artwork, edit, select, refresh }: Options) {
   const list = el("layers");
+  const collapsed = new Set<string>();
+  const folder = button("layer-group");
+  folder.onclick = () => edit(() => {
+    const art = artwork();
+    groupLayer(art, currentLayer(art));
+    normalizeBase(art.layers);
+  });
   let dragged: string | undefined;
   function reorder(from: string, to: string) {
-    edit(() => {
-      const art = artwork(), start = art.layers.findIndex(layer => layer.id === from), end = art.layers.findIndex(layer => layer.id === to);
-      if (start >= 0 && end >= 0 && start !== end) { const [layer] = art.layers.splice(start, 1); art.layers.splice(end, 0, layer!); normalizeBase(art.layers); }
-    });
+    edit(() => moveLayer(artwork(), from, to));
   }
   button("layer-add").addEventListener("click", () => edit(() => {
     const art = artwork(); checkSize(art.width, art.height, art.layers.length + 1);
     const layer = newLayer(art.width, art.height, `Layer ${art.layers.length + 1}`);
+    const group = currentLayer(art).group;
+    if (group) { layer.group = group; collapsed.delete(group.id); }
     const insert = art.layers.findIndex(item => item.id === art.active) + 1;
     // A blank layer inserted inside a stack must not hide the details above it.
     if (art.layers[insert]?.clipped) layer.clipped = true;
@@ -45,8 +53,23 @@ export function mountPaintLayers({ artwork, edit, select }: Options) {
   for (const [id, icon, label] of [["layer-add", "plus", "New Layer"], ["layer-copy", "copy", "Duplicate Layer"], ["layer-delete", "trash-2", "Delete Layer"], ["layer-up", "arrow-up", "Move Layer Up"], ["layer-down", "arrow-down", "Move Layer Down"], ["layer-merge", "merge", "Merge Down"]]) setButtonIcon(button(id!), icon!, label!);
   function render() {
     const art = artwork(), active = currentLayer(art), query = input("layer-filter").value.toLowerCase();
-    list.replaceChildren(...[...art.layers].reverse().filter(layer => layer.name.toLowerCase().includes(query)).map(layer => {
-      const row = document.createElement("div"); row.className = "paint-layer-row"; row.draggable = true; row.dataset.active = String(layer.id === art.active);
+    setButtonIcon(folder, active.group ? "folder-minus" : "folder", active.group ? "Remove from Group" : "Group Layer");
+    folder.disabled = !!active.group?.locked;
+    const rows: HTMLElement[] = [];
+    const seen = new Set<string>();
+    for (const layer of [...art.layers].reverse()) {
+      const group = layer.group;
+      const heading = group && !seen.has(group.id);
+      if (group && heading) {
+        seen.add(group.id);
+        if (!query || group.name.toLowerCase().includes(query) ||
+            art.layers.some(item => item.group?.id === group.id && item.name.toLowerCase().includes(query))) {
+          rows.push(groupRow(art, layer, active, collapsed, edit, refresh, () => dragged));
+        }
+      }
+      if (group && !query && collapsed.has(group.id)) continue;
+      if (query && !layer.name.toLowerCase().includes(query) && !group?.name.toLowerCase().includes(query)) continue;
+      const row = document.createElement("div"); row.className = "paint-layer-row"; row.draggable = !group?.locked; row.dataset.grouped = String(!!group); row.dataset.active = String(layer.id === art.active);
       row.addEventListener("dragstart", event => { dragged = layer.id; event.dataTransfer?.setData("text/plain", layer.id); if (event.dataTransfer) event.dataTransfer.effectAllowed = "move"; });
       row.addEventListener("dragover", event => { if (dragged && dragged !== layer.id) { event.preventDefault(); row.classList.add("is-drop-target"); } });
       row.addEventListener("dragleave", () => row.classList.remove("is-drop-target"));
@@ -77,17 +100,22 @@ export function mountPaintLayers({ artwork, edit, select }: Options) {
       attachTooltip(clip, bottom ? "A mask needs a layer below." : layer.locked ? "Unlock this layer first." :
         layer.clipped ? "Release the mask to reveal all pixels." : "Show detail only inside the nearest unclipped layer below.");
       clip.onclick = () => edit(() => { layer.clipped = !layer.clipped; });
-      row.append(visible, node, clip, alpha, lock); return row;
-    }));
+      if (group?.locked) clip.disabled = alpha.disabled = lock.disabled = true;
+      row.append(visible, node, clip, alpha, lock);
+      rows.push(row);
+    }
+    list.replaceChildren(...rows);
     if (!list.childElementCount) { const empty = document.createElement("p"); empty.className = "ui-help"; empty.textContent = "No matching layers."; list.append(empty); }
+    input("layer-name").disabled = input("opacity").disabled = !!active.group?.locked;
     input("layer-name").value = active.name; input("opacity").value = String(Math.round(active.opacity * 100)); el("opacity-value").textContent = `${input("opacity").value}%`;
     const index = art.layers.indexOf(active), below = art.layers[index - 1];
     button("layer-up").disabled = index === art.layers.length - 1; button("layer-down").disabled = index === 0;
     button("layer-delete").disabled = art.layers.length === 1 || active.locked;
-    button("layer-merge").disabled = !below || !active.visible || !below.visible || active.locked || below.locked || !!active.alphaLocked || !!below.alphaLocked ||
+    button("layer-merge").disabled = !below || active.group?.id !== below.group?.id || !!active.group?.hidden || !active.visible || !below.visible || active.locked || below.locked || !!active.alphaLocked || !!below.alphaLocked ||
       (!active.clipped && !!(below.clipped || art.layers[index + 1]?.clipped));
     const full = art.layers.length >= MAX_LAYERS || art.width * art.height * (art.layers.length + 1) > MAX_PIXELS;
     button("layer-add").disabled = button("layer-copy").disabled = full;
+    if (active.group?.locked) for (const id of ["up", "down", "copy", "add", "delete", "merge"]) button("layer-" + id).disabled = true;
     el("layer-count").textContent = `${art.layers.length} / ${MAX_LAYERS}`;
   }
   return { render };

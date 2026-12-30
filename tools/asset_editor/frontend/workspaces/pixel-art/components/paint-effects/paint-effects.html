@@ -1,4 +1,5 @@
 <div class="ui-row paint-effects">
+  <button class="ui-button ui-button--small" id="paint-adjust" type="button">Color Adjustments</button>
   <button class="ui-button ui-button--small" id="paint-replace-color" data-icon="replace" type="button">Replace Color</button>
   <button class="ui-button ui-button--small" id="paint-outline" data-icon="square-dashed" type="button">Outline</button>
 </div>
@@ -14,12 +15,16 @@
         <span class="effect-color"><input class="ui-control" type="color" id="paint-match-color" aria-label="Match color picker"><input class="ui-control" id="paint-match-hex" aria-label="Match hex" maxlength="7"></span>
       </label>
       <div class="paint-palette" id="paint-match-swatches" aria-label="Source colors"></div>
-      <div class="effect-line">
+    </div>
+      <div class="effect-line" data-scope>
         <label class="ui-field">Layers<select class="ui-control ui-select" id="paint-effect-layers">
           <option value="active">Active layer</option><option value="all">Visible unlocked layers</option>
         </select></label>
-        <label class="ui-field">Tolerance<input class="ui-control" id="paint-effect-tolerance" type="number" min="0" max="255" value="0"></label>
+        <label class="ui-field" data-tolerance>Tolerance<input class="ui-control" id="paint-effect-tolerance" type="number" min="0" max="255" value="0"></label>
       </div>
+    <div data-adjust>
+      <div id="paint-adjust-sliders"></div>
+      <button class="ui-button ui-button--small" type="button" id="paint-adjust-reset" data-icon="rotate-ccw">Reset</button>
     </div>
     <div data-outline>
       <div class="effect-line">
@@ -30,7 +35,7 @@
       </div>
       <button class="ui-button ui-button--small" id="paint-outline-composite" aria-pressed="false" data-icon="layers-2">Trace visible layers</button>
     </div>
-    <label class="ui-field">Output color
+    <label class="ui-field" data-output>Output color
       <span class="effect-color"><input class="ui-control" type="color" id="paint-output-color" aria-label="Output color picker"><input class="ui-control" id="paint-output-hex" aria-label="Output hex" maxlength="7"></span>
     </label>
     <p class="ui-help" id="paint-effect-hint"></p>

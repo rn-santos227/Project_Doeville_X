@@ -14,6 +14,11 @@ export function mountPaintSlicer(options: Options) {
   setButtonIcon(button("slice-extract"), "scissors", "Extract Cell to Canvas").addEventListener("click", () => options.attempt(() => { const box = options.slice(); if (box) options.extract(box); }));
   return {
     cellSize,
-    render() { const box = options.slice(); button("slice-export").disabled = button("slice-extract").disabled = !box; el("cell-info").textContent = box ? `Cell at ${box.x}, ${box.y} · ${box.width} × ${box.height}` : "No cell selected."; },
+    render() {
+      const box = options.slice();
+      button("slice-export").disabled = button("slice-extract").disabled = !box;
+      el("cell-info").hidden = !box;
+      el("cell-info").textContent = box ? `Cell at ${box.x}, ${box.y} · ${box.width} × ${box.height}` : "";
+    },
   };
 }

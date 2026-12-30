@@ -69,7 +69,7 @@ export function mountEffects(options: Options) {
 
   function sources() {
     if (!original) return;
-    const targets = layers.value === "active" ? [currentLayer(original)] : original.layers.filter(l => l.visible && !l.locked);
+    const targets = layers.value === "active" ? [currentLayer(original)] : original.layers.filter(l => l.visible && !l.locked && !l.group?.hidden && !l.group?.locked);
     const unique = new Set<string>();
     for (const layer of targets) {
       if (layer.pixels.some((v, i) => i % 4 === 3 && v > 0)) {

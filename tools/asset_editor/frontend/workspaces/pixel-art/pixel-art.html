@@ -17,6 +17,7 @@
         <div class="paint-stage" id="paint-stage">
         <div class="paint-surface" id="paint-surface">
           <canvas id="paint-canvas" width="64" height="64" tabindex="0" aria-label="Pixel art canvas. Use the drawing tools with a mouse, pen, or touch."></canvas>
+          <canvas id="paint-ghosts" hidden aria-hidden="true"></canvas>
           <div id="paint-ref-overlay" aria-hidden="true" hidden><canvas id="paint-ref-canvas" width="1" height="1"></canvas></div>
           <svg id="paint-overlay" viewBox="0 0 64 64" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
             <defs><pattern id="paint-grid-pattern" width="1" height="1" patternUnits="userSpaceOnUse"><path id="paint-grid-path" d="M 1 0 H 0 V 1" fill="none" stroke="#000" stroke-opacity=".25"/></pattern></defs>
@@ -30,6 +31,7 @@
         </div>
       </div>
       <div class="paint-status"><span id="paint-info">64 × 64 · Pen</span><span id="paint-position"></span><span id="paint-draft" role="status">Opening draft…</span></div>
+      <!-- include:workspaces/pixel-art/components/paint-frame/frame-strip.html -->
       <!-- include:workspaces/pixel-art/components/paint-selection/paint-selection.html -->
       <!-- include:workspaces/pixel-art/components/paint-transform/paint-transform.html -->
     </div>

@@ -22,7 +22,7 @@ export function mergeFrame(sheet: Artwork, frame: Artwork, box: Box) {
   for (const layer of result.layers) {
     const edited = frame.layers.find(item => item.id === layer.id);
     if (!edited) throw new Error("The sheet layers changed. Reopen the frame.");
-    if (layer.locked) continue;
+    if (layer.locked || layer.group?.locked || layer.group?.hidden) continue;
     const stride = frame.width * 4;
     for (let row = 0; row < frame.height; row++) {
       const offset = ((box.y + row) * sheet.width + box.x) * 4;

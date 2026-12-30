@@ -9,7 +9,7 @@ export function copySelection(art: Artwork, box: Box): SelectionClipboard {
 }
 export function cutSelection(art: Artwork, box: Box): SelectionClipboard {
   const layer = currentLayer(art);
-  if (layer.locked || !layer.visible) throw new Error("Cut needs a visible, unlocked layer.");
+  if (layer.group?.locked || layer.group?.hidden || layer.locked || !layer.visible) throw new Error("Cut needs a visible, unlocked layer.");
   const copied = copySelection(art, box);
   clearPixels(art, box);
   return copied;
@@ -17,6 +17,9 @@ export function cutSelection(art: Artwork, box: Box): SelectionClipboard {
 export function pasteSelection(art: Artwork, copied: SelectionClipboard, suffix = "pasted"): Box | undefined {
   checkSize(art.width, art.height, art.layers.length + 1);
   const layer = newLayer(art.width, art.height, `${copied.name.slice(0, 88)} ${suffix}`);
+  const group = currentLayer(art).group;
+  if (group?.locked || group?.hidden) throw new Error("Choose a visible unlocked group before pasting.");
+  if (group) layer.group = group;
   layer.opacity = copied.opacity;
   const index = art.layers.findIndex(item => item.id === art.active);
   art.layers.splice(index + 1, 0, layer); art.active = layer.id;

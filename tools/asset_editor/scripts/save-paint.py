@@ -26,6 +26,8 @@ def validate_artwork(source, width, height):
   if not isinstance(layers, list) or not 1 <= len(layers) <= 16 or width * height * len(layers) > 2_097_152:
     raise ValueError("The artwork exceeds the layer or pixel limit.")
   ids = set()
+  groups = {}
+  previous = None
   for layer in layers:
     if (not isinstance(layer, dict) or not isinstance(layer.get("id"), str) or
         len(layer["id"]) > 100 or layer["id"] in ids or
@@ -39,6 +41,16 @@ def validate_artwork(source, width, height):
       raise ValueError("Invalid artwork layer.")
     if len(base64.b64decode(layer["pixels"], validate=True)) != width * height * 4:
       raise ValueError("Invalid layer pixel data.")
+    group = layer.get("group")
+    if "group" in layer:
+      if (not isinstance(group, dict) or not isinstance(group.get("id"), str) or
+          not 1 <= len(group["id"]) <= 100 or not isinstance(group.get("name"), str) or
+          not group["name"].strip() or len(group["name"]) > 100 or
+          type(group.get("hidden")) is not bool or type(group.get("locked")) is not bool or
+          (group["id"] in groups and group != previous)):
+        raise ValueError("Invalid layer group.")
+      groups[group["id"]] = group
+    previous = group
     ids.add(layer["id"])
   if art.get("active") not in ids:
     raise ValueError("The active layer is missing.")

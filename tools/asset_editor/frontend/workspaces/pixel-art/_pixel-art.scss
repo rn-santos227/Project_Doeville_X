@@ -10,6 +10,7 @@
 @use "components/paint-help/paint-help";
 @use "components/paint-paths/paint-paths";
 @use "components/paint-viewport/paint-viewport";
+@use "components/paint-reference/paint-reference";
 @use "components/paint-transform/paint-transform";
 .paint {
   .ui-card-header h2 { font-size: 13px; }
@@ -48,3 +49,6 @@
 }
 
 #paint-tile-preview { width: 100%; flex: none; image-rendering: pixelated; background: repeating-conic-gradient(#303738 0% 25%, #242a2b 0% 50%) 0 0 / 16px 16px; }
+
+#paint-stamps #paint-stamp-list, #paint-stamp-name { width: 125px; min-height: 30px; padding-block: 3px; }
+#paint-stamps label { display: flex; gap: 5px; align-items: center; }

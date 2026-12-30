@@ -3,8 +3,8 @@ import { setButtonIcon } from "../../../../components/ui-icon/ui-icon.component.
 import { button, el, input } from "../../paint-dom.js";
 import type { Color } from "../../paint-model.js";
 
-export type Tool = "stamp" | "pen" | "dither" | "shade" | "spray" | "eraser" | "bucket" | "eyedropper" | "line" | "rectangle" | "ellipse" | "select" | "move" | "slice" | "hand" | "wand" | "curve" | "polygon" | "lasso" | "polygon-lasso";
-export const tools: [Tool, string, string, string][] = [["pen", "Pen", "B", "pencil"], ["stamp", "Custom Brush", "U", "stamp"], ["spray", "Spray", "A", "spray-can"], ["dither", "Dither", "D", "grid-3x3"], ["shade", "Shade", "T", "sun-moon"], ["eraser", "Eraser", "E", "eraser"], ["bucket", "Bucket", "G", "paint-bucket"], ["eyedropper", "Pick Color", "I", "pipette"], ["line", "Line", "L", "minus"], ["curve", "Curve", "Q", "spline"], ["polygon", "Polygon", "P", "pentagon"], ["rectangle", "Rectangle", "R", "square"], ["ellipse", "Ellipse", "O", "circle"], ["select", "Select", "S", "square-dashed"], ["lasso", "Lasso", "F", "lasso"], ["polygon-lasso", "Polygonal Lasso", "K", "lasso-select"], ["wand", "Magic Wand", "W", "wand-sparkles"], ["move", "Move", "V", "move"], ["slice", "Slice", "C", "scissors"], ["hand", "Hand", "H", "hand"]];
+export type Tool = "gradient" | "stamp" | "pen" | "dither" | "shade" | "spray" | "eraser" | "bucket" | "eyedropper" | "line" | "rectangle" | "ellipse" | "select" | "move" | "slice" | "hand" | "wand" | "curve" | "polygon" | "lasso" | "polygon-lasso";
+export const tools: [Tool, string, string, string][] = [["pen", "Pen", "B", "pencil"], ["gradient", "Gradient", "M", "blend"], ["stamp", "Custom Brush", "U", "stamp"], ["spray", "Spray", "A", "spray-can"], ["dither", "Dither", "D", "grid-3x3"], ["shade", "Shade", "T", "sun-moon"], ["eraser", "Eraser", "E", "eraser"], ["bucket", "Bucket", "G", "paint-bucket"], ["eyedropper", "Pick Color", "I", "pipette"], ["line", "Line", "L", "minus"], ["curve", "Curve", "Q", "spline"], ["polygon", "Polygon", "P", "pentagon"], ["rectangle", "Rectangle", "R", "square"], ["ellipse", "Ellipse", "O", "circle"], ["select", "Select", "S", "square-dashed"], ["lasso", "Lasso", "F", "lasso"], ["polygon-lasso", "Polygonal Lasso", "K", "lasso-select"], ["wand", "Magic Wand", "W", "wand-sparkles"], ["move", "Move", "V", "move"], ["slice", "Slice", "C", "scissors"], ["hand", "Hand", "H", "hand"]];
 
 export function mountPaintTools(onTool: (tool: Tool) => void, colorChanged?: () => void) {
   function setColor(hex: string, alpha = Number(input("alpha").value)) {
@@ -29,7 +29,7 @@ export function mountPaintTools(onTool: (tool: Tool) => void, colorChanged?: () 
     render(tool: Tool) {
       for (const node of el("tools").querySelectorAll<HTMLButtonElement>("button")) node.setAttribute("aria-pressed", String(node.dataset.paintTool === tool));
       el("wand-options").hidden = tool !== "wand";
-      input("size").parentElement!.hidden = ["stamp", "wand", "select", "lasso", "polygon-lasso", "move", "slice", "hand", "eyedropper"].includes(tool);
+      input("size").parentElement!.hidden = ["gradient", "stamp", "wand", "select", "lasso", "polygon-lasso", "move", "slice", "hand", "eyedropper"].includes(tool);
       el<HTMLSelectElement>("filled").parentElement!.hidden = !["rectangle", "ellipse", "polygon"].includes(tool);
     },
   };

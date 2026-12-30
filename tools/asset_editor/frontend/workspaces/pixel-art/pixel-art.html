@@ -7,14 +7,17 @@
     <div class="ui-card paint-main">
       <div class="paint-toolbar">
         <div class="ui-row"><button class="ui-button ui-button--small" id="paint-undo" type="button" title="Undo (Ctrl/Cmd Z)">Undo</button><button class="ui-button ui-button--small" id="paint-redo" type="button" title="Redo (Ctrl/Cmd Shift Z)">Redo</button></div>
+        <button class="ui-button ui-button--small" id="paint-ref-toggle" type="button" aria-controls="paint-reference" aria-expanded="false" aria-pressed="false">Reference image</button>
         <!-- include:workspaces/pixel-art/components/paint-tiles/paint-tiles.html -->
         <div class="ui-row"><button id="paint-grid" class="ui-button ui-button--small" type="button" aria-pressed="true">Pixel Grid</button><button class="ui-button ui-button--small" id="paint-zoom-out" type="button">Zoom Out</button><label class="paint-zoom"><span class="sr-only">Zoom</span><select class="ui-control ui-select" id="paint-zoom" aria-label="Canvas zoom"><option value="0.25">25%</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option><option value="8" selected>800%</option><option value="12">1200%</option><option value="16">1600%</option><option value="32">3200%</option></select></label><button class="ui-button ui-button--small" id="paint-zoom-in" type="button">Zoom In</button><button class="ui-button ui-button--small" id="paint-fit" type="button">Fit</button><button class="ui-button ui-button--small" id="paint-help" type="button" data-modal-open="paint-help-modal">Help</button></div>
       </div>
+      <!-- include:workspaces/pixel-art/components/paint-reference/paint-reference.html -->
       <!-- include:workspaces/pixel-art/components/paint-tools/paint-tool-options.html -->
       <div class="paint-viewport" id="paint-viewport" tabindex="0" aria-label="Canvas viewport; mouse wheel to zoom, Hand or Space and drag to pan">
         <div class="paint-stage" id="paint-stage">
         <div class="paint-surface" id="paint-surface">
           <canvas id="paint-canvas" width="64" height="64" tabindex="0" aria-label="Pixel art canvas. Use the drawing tools with a mouse, pen, or touch."></canvas>
+          <div id="paint-ref-overlay" aria-hidden="true" hidden><canvas id="paint-ref-canvas" width="1" height="1"></canvas></div>
           <svg id="paint-overlay" viewBox="0 0 64 64" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
             <defs><pattern id="paint-grid-pattern" width="1" height="1" patternUnits="userSpaceOnUse"><path id="paint-grid-path" d="M 1 0 H 0 V 1" fill="none" stroke="#000" stroke-opacity=".25"/></pattern></defs>
             <rect id="paint-grid-lines" width="100%" height="100%" fill="url(#paint-grid-pattern)"/>

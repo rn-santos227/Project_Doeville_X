@@ -1,0 +1,88 @@
+import { setButtonIcon } from "../../../../components/ui-icon/ui-icon.component.js";
+import { attachTooltip } from "../../../../components/ui-tooltip/ui-tooltip.component.js";
+import { button, el, input } from "../../paint-dom.js";
+import type { Artwork, Box, Color } from "../../paint-model.js";
+import type { Mirrors } from "../paint-brush/brush-model.js";
+import { captureStamp, decodeStamps, encodeStamps, stampBrush, type Stamp } from "./stamp-model.js";
+
+export function mountStamps(attempt: (fn: () => void) => void, captured: () => void) {
+  const list = el<HTMLSelectElement>("stamp-list"), name = input("stamp-name"), spacing = input("stamp-spacing");
+  const preview = el<HTMLCanvasElement>("stamp-preview"), ctx = preview.getContext("2d")!;
+  const create = setButtonIcon(button("stamp-create"), "stamp", "Create Brush");
+  const tint = setButtonIcon(button("stamp-tint"), "palette", "Use current color");
+  const remove = setButtonIcon(button("stamp-delete"), "trash-2", "Delete brush");
+  const restore = setButtonIcon(button("stamp-restore"), "undo-2", "Restore brush");
+  attachTooltip(create, "Save selected pixels from the active layer as a custom brush on this device.");
+  attachTooltip(tint, "Use the paint color and keep the brush silhouette.");
+  let items: Stamp[] = [], removed: Stamp | undefined, key = "";
+  const selected = () => items[list.selectedIndex];
+  function refresh(index: number) {
+    list.replaceChildren(...items.map(item => new Option(item.name, item.name)));
+    list.selectedIndex = index;
+    const item = selected();
+    el("stamp-help").hidden = !!item;
+    el("stamp-library").hidden = !item;
+    restore.hidden = !removed || items.length >= 16;
+    if (!item) return;
+    name.value = item.name;
+    spacing.value = String(Math.max(item.width, item.height));
+    const image = document.createElement("canvas");
+    image.width = item.width; image.height = item.height;
+    image.getContext("2d")!.putImageData(new ImageData(item.pixels.slice(), item.width, item.height), 0, 0);
+    const factor = 38 / Math.max(item.width, item.height), w = item.width * factor, h = item.height * factor;
+    ctx.clearRect(0, 0, 40, 40);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(image, (40 - w) / 2, (40 - h) / 2, w, h);
+  }
+  function save(next: Stamp[], index: number, deleted?: Stamp) {
+    try { localStorage.setItem(key, encodeStamps(next)); }
+    catch { throw new Error("Could not store brushes. Check browser storage space."); }
+    items = next; removed = deleted; refresh(index);
+  }
+  list.onchange = () => refresh(list.selectedIndex);
+  name.onchange = () => attempt(() => {
+    const item = selected(), value = name.value.trim();
+    if (!item) return;
+    name.value = item.name;
+    if (!value || value === item.name) return;
+    if (items.some(other => other.name === value)) throw new Error("Choose a unique brush name.");
+    const gap = spacing.value;
+    save(items.map(other => other === item ? { ...item, name: value } : other), list.selectedIndex, removed);
+    spacing.value = gap;
+  });
+  name.onkeydown = event => { if (event.key === "Enter") name.blur(); };
+  tint.onclick = () => { tint.ariaPressed = String(tint.ariaPressed !== "true"); };
+  remove.onclick = () => attempt(() => {
+    const index = list.selectedIndex;
+    save(items.filter((_, i) => i !== index), Math.min(index, items.length - 2), selected());
+  });
+  restore.onclick = () => attempt(() => { if (removed) save([...items, removed], items.length); });
+  return {
+    load(root: string) {
+      key = "doeville:brushes:" + root;
+      removed = undefined;
+      try { items = decodeStamps(localStorage.getItem(key) ?? "[]"); }
+      catch { items = []; }
+      refresh(0);
+    },
+    render(active: boolean, art: Artwork, box: Box | undefined, pending: boolean) {
+      el("stamps").hidden = !active;
+      create.disabled = !box || pending;
+      create.onclick = () => attempt(() => {
+        if (!box) return;
+        if (items.length >= 16) throw new Error("Delete a brush before adding another. The limit is 16.");
+        let n = 1;
+        while (items.some(item => item.name === "Brush " + n)) n++;
+        save([...items, captureStamp(art, box, "Brush " + n)], items.length);
+        captured();
+      });
+    },
+    stroke(art: Artwork, mirrors: Mirrors, clip: Box | undefined, color: Color) {
+      const item = selected();
+      if (!item) throw new Error("Select painted pixels and use Create Brush first.");
+      const gap = Math.max(1, Math.min(256, Math.round(Number(spacing.value) || 1)));
+      spacing.value = String(gap);
+      return stampBrush(art, mirrors, clip, item, gap, tint.ariaPressed === "true" ? color : undefined);
+    }
+  };
+}

@@ -15,3 +15,12 @@
   button[aria-pressed=true] { outline: 1px solid var(--studio-accent); }
   .ui-help { margin: 0; }
 }
+
+.paint-effects #paint-adjust { flex: 1 0 100%; }
+.paint-effect-editor {
+  [data-adjust] label { display: grid; grid-template-columns: 80px 1fr 48px; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 10px; }
+  [data-adjust] input { width: 100%; min-width: 0; accent-color: var(--studio-accent); }
+  [data-adjust] output { text-align: right; font-variant-numeric: tabular-nums; }
+  [data-scope][hidden], [data-tolerance][hidden], [data-output][hidden] { display: none; }
+  [data-scope]:has([data-tolerance][hidden]) { grid-template-columns: 1fr; }
+}

@@ -1,3 +1,5 @@
+import { mountStamps } from "./components/paint-stamps/paint-stamps.js";
+import { mountReference } from "./components/paint-reference/paint-reference.js";
 import { mountTiles } from "./components/paint-tiles/paint-tiles.js";
 import { mountTone } from "./components/paint-tone/paint-tone.js";
 import { mountEffects } from "./components/paint-effects/paint-effects.js";
@@ -172,7 +174,9 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
   }
   function fullBox(): Box { return { x: 0, y: 0, width: art.width, height: art.height }; }
   function editable() {
+    if (currentLayer(art).group?.locked) throw new Error("Unlock the layer group before painting.");
     if (currentLayer(art).locked) throw new Error("Unlock the active layer before painting.");
+    if (currentLayer(art).group?.hidden) throw new Error("Show the layer group before painting.");
     if (!currentLayer(art).visible) throw new Error("Show the active layer before painting.");
   }
   function chooseTool(id: Tool) {
@@ -182,6 +186,8 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     renderOverlay(); renderControls();
   }
   const brushModes = mountBrushModes(renderOverlay, () => !!gesture || !!paths?.pending);
+  const stamps = mountStamps(attempt, () => { selection = slice = undefined; selectionPanel.clearMessage(); chooseTool("stamp"); });
+  const reference = mountReference();
   const tiles = mountTiles(canvas, () => !!gesture || !!paths?.pending);
   const brushOptions = () => ({ ...brushModes.mirrors(), wrap: tiles.wrapping() });
   const tone = mountTone();
@@ -194,7 +200,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     swapColors(art, source, target, selection);
     commit(before);
   } });
-  const layersPanel = mountPaintLayers({ artwork: () => art, edit, select: id => attempt(() => { art.active = id; scheduleSave(); renderAll(); }) });
+  const layersPanel = mountPaintLayers({ refresh: renderAll, artwork: () => art, edit, select: id => attempt(() => { art.active = id; scheduleSave(); renderAll(); }) });
   setButtonIcon(button("animate"), "clapperboard", "Animate saved texture").onclick = () => {
     if (art.origin) options.onAnimate(art.origin.id, slice);
   };
@@ -223,6 +229,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
   function renderCanvas(source = art) { draw(source, canvas); tiles.render(); }
   const cellSize = slicerPanel.cellSize;
   function renderOverlay() {
+    reference.resize(art.width, art.height);
     brushModes.guides(tool, art.width, art.height);
     overlay.setAttribute("viewBox", `0 0 ${art.width} ${art.height}`);
     canvas.style.width = `${art.width * zoom}px`;
@@ -266,6 +273,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     const pending = Boolean(transform?.pending || paths?.pending);
     brushModes.render(tool, pending);
     tone.render(tool);
+    stamps.render(tool === "stamp", art, selection, pending);
     for (const node of el("tools").querySelectorAll<HTMLButtonElement>("button")) node.disabled = Boolean(transform?.pending) && node.dataset.paintTool !== "hand";
     const saved = art.origin;
     button("animate").disabled = pending || !saved || saved.project !== project?.project.root ||
@@ -326,7 +334,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     if (!gesture) return;
     const g = gesture, pixels = currentLayer(art).pixels;
     const { pixel, stamp: plot } = g;
-    if (g.tool === "pen" || g.tool === "eraser" || g.tool === "dither" || g.tool === "shade") line(...g.last, x, y, plot);
+    if (g.tool === "stamp" || g.tool === "pen" || g.tool === "eraser" || g.tool === "dither" || g.tool === "shade") line(...g.last, x, y, plot);
     else if (g.tool === "spray") {
       let step = 0;
       const gap = Math.max(1, Math.floor(g.size / 3));
@@ -397,6 +405,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
       const size = Math.max(1, Math.min(32, Math.floor(Number(input("size").value) || 1)));
       const before = cloneArtwork(art);
       const marks = brush(art, mirrors, color, size, selection);
+      if (tool === "stamp") marks.stamp = stamps.stroke(art, mirrors, selection, color);
       if (tool === "pen" && size === 1 && brushModes.perfect()) marks.stamp = perfectPen(art, mirrors, color, selection);
       if (tool === "dither" || tool === "shade") marks.stamp = tone.stamp(tool, art, before, mirrors, size, selection, color, event.shiftKey);
       gesture = { ...marks, size, id: event.pointerId, tool, before, start: [x, y], last: [x, y], clientStart: [event.clientX, event.clientY], dragged: false, selection: selection && { ...selection }, selectionMode: event.altKey ? "subtract" : event.shiftKey ? "add" : "replace", lasso: tool === "lasso" ? [[x, y]] : undefined, filled: el<HTMLSelectElement>("filled").value === "filled" };
@@ -562,6 +571,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
       if (session && projectKey !== next.project.root) finishFrame();
       project = next;
       projectPanel.setProject(next);
+      reference.setProject(next, projectKey !== next.project.root);
       void loadPalettes(next);
       if (projectKey === next.project.root) { if (session) renderControls(); return; }
       canvasPan.reset();
@@ -569,6 +579,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
       void queueSave();
       const previousSaves = saveQueue;
       projectKey = next.project.root;
+      stamps.load(projectKey);
       const token = ++epoch;
       ready = false; dirty = false; timer = undefined; root.inert = true;
       settings.close(); replace.close(); projectPanel.close(); help.close();

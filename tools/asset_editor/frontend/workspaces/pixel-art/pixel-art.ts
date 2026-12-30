@@ -1,6 +1,8 @@
 import { mountStamps } from "./components/paint-stamps/paint-stamps.js";
 import { mountReference } from "./components/paint-reference/paint-reference.js";
 import { mountTiles } from "./components/paint-tiles/paint-tiles.js";
+import { gradientStroke } from "./components/paint-gradient/gradient-model.js";
+import { mountGradient } from "./components/paint-gradient/paint-gradient.js";
 import { mountTone } from "./components/paint-tone/paint-tone.js";
 import { mountEffects } from "./components/paint-effects/paint-effects.js";
 import { mountPalettes } from "./components/paint-palette/paint-palette.js";
@@ -191,7 +193,8 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
   const tiles = mountTiles(canvas, () => !!gesture || !!paths?.pending);
   const brushOptions = () => ({ ...brushModes.mirrors(), wrap: tiles.wrapping() });
   const tone = mountTone();
-  const paintTools = mountPaintTools(id => attempt(() => chooseTool(id), Boolean(paths?.pending) || id === "hand"), tone.preview);
+  const gradient = mountGradient();
+  const paintTools = mountPaintTools(id => attempt(() => chooseTool(id), Boolean(paths?.pending) || id === "hand"), () => { tone.preview(); gradient.sync(); });
   const chosenColor = paintTools.color, setColor = paintTools.setColor;
   mountEffects({ artwork: () => art, selection: () => selection, attempt,
     apply(next) { const before = art; art = next; commit(before); } });
@@ -273,6 +276,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     const pending = Boolean(transform?.pending || paths?.pending);
     brushModes.render(tool, pending);
     tone.render(tool);
+    gradient.render(tool === "gradient");
     stamps.render(tool === "stamp", art, selection, pending);
     for (const node of el("tools").querySelectorAll<HTMLButtonElement>("button")) node.disabled = Boolean(transform?.pending) && node.dataset.paintTool !== "hand";
     const saved = art.origin;
@@ -334,7 +338,8 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     if (!gesture) return;
     const g = gesture, pixels = currentLayer(art).pixels;
     const { pixel, stamp: plot } = g;
-    if (g.tool === "stamp" || g.tool === "pen" || g.tool === "eraser" || g.tool === "dither" || g.tool === "shade") line(...g.last, x, y, plot);
+    if (g.tool === "gradient") plot(x, y);
+    else if (g.tool === "stamp" || g.tool === "pen" || g.tool === "eraser" || g.tool === "dither" || g.tool === "shade") line(...g.last, x, y, plot);
     else if (g.tool === "spray") {
       let step = 0;
       const gap = Math.max(1, Math.floor(g.size / 3));
@@ -405,6 +410,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
       const size = Math.max(1, Math.min(32, Math.floor(Number(input("size").value) || 1)));
       const before = cloneArtwork(art);
       const marks = brush(art, mirrors, color, size, selection);
+      if (tool === "gradient") marks.stamp = gradientStroke(art, before, selection, mirrors, x, y, gradient.options(color));
       if (tool === "stamp") marks.stamp = stamps.stroke(art, mirrors, selection, color);
       if (tool === "pen" && size === 1 && brushModes.perfect()) marks.stamp = perfectPen(art, mirrors, color, selection);
       if (tool === "dither" || tool === "shade") marks.stamp = tone.stamp(tool, art, before, mirrors, size, selection, color, event.shiftKey);

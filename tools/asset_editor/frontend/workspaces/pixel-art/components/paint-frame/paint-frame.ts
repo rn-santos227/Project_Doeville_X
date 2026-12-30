@@ -28,11 +28,11 @@ export function mountFrameControls(apply: () => void, cancel: () => void) {
     el("target").textContent = "Editing source pixels";
     button("frame-apply").disabled = pending;
     for (const id of ["publish", "open", "new", "resize", "crop", "project-open", "slice-extract",
-      "layer-add", "layer-copy", "layer-up", "layer-down", "layer-merge", "layer-delete"]) button(id).disabled = true;
+      "layer-group", "layer-add", "layer-copy", "layer-up", "layer-down", "layer-merge", "layer-delete"]) button(id).disabled = true;
     input("layer-name").disabled = input("opacity").disabled = true;
-    for (const row of el("layers").querySelectorAll<HTMLElement>(".paint-layer-row")) {
+    for (const row of el("layers").querySelectorAll<HTMLElement>(".paint-layer-row, .paint-group-row")) {
       row.draggable = false;
-      for (const control of row.querySelectorAll<HTMLButtonElement>("button:not(.paint-layer-select, .paint-alpha-lock)")) control.disabled = true;
+      for (const control of row.querySelectorAll<HTMLButtonElement>("button:not(.paint-layer-select, .paint-alpha-lock, .paint-group-expand), input")) control.disabled = true;
     }
   };
 }

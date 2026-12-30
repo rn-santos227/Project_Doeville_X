@@ -1,0 +1,22 @@
+.paint-reference {
+  padding: 8px 10px;
+  background: var(--studio-inset);
+  border-bottom: 1px solid var(--studio-border);
+  .ui-row + .ui-row { margin-top: 8px; }
+  label { display: flex; align-items: center; gap: 5px; font-size: 12px; }
+  .ui-select { width: min(210px, 100%); }
+  .ui-control { min-height: 30px; height: 30px; padding-block: 2px; }
+  input[type="number"] { width: 78px; }
+  input[type="range"] { width: 100px; accent-color: var(--studio-accent); }
+  output { width: 4ch; }
+  .ui-help { overflow-wrap: anywhere; flex: 1 1 160px; }
+}
+#paint-ref-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  canvas { position: absolute; max-width: none; }
+  &.is-moving { pointer-events: auto; cursor: move; touch-action: none; }
+  &.is-moving canvas { cursor: move; }
+}

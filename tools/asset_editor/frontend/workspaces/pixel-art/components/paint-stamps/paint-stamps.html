@@ -1,0 +1,12 @@
+<div id="paint-stamps" class="ui-row" hidden>
+  <span id="paint-stamp-help">Select painted pixels, then use Create Brush in Selection actions.</span>
+  <div class="ui-row" id="paint-stamp-library" hidden>
+    <canvas id="paint-stamp-preview" class="paint-layer-thumb" width="40" height="40" aria-label="Custom brush preview"></canvas>
+    <select id="paint-stamp-list" class="ui-control ui-select" aria-label="Custom brush"></select>
+    <input id="paint-stamp-name" class="ui-control" maxlength="48" aria-label="Brush name">
+    <label>Spacing <input id="paint-stamp-spacing" class="ui-control" aria-label="Brush spacing" type="number" min="1" max="256" value="1"> px</label>
+    <button type="button" class="ui-button ui-button--small" id="paint-stamp-tint" aria-pressed="false">Use current color</button>
+    <button type="button" class="ui-button ui-button--small" id="paint-stamp-delete">Delete brush</button>
+  </div>
+  <button type="button" class="ui-button ui-button--small" id="paint-stamp-restore" hidden>Restore brush</button>
+</div>

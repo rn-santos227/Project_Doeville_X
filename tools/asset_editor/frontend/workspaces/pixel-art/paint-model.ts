@@ -1,7 +1,8 @@
+import { readGroup, validateGroups, type LayerGroup } from "./components/paint-layers/groups.js";
 import { clipOnto } from "./components/paint-layers/clipping.js";
 
 export type Color = readonly [number, number, number, number];
-export interface Layer { id: string; name: string; visible: boolean; locked: boolean; alphaLocked?: boolean; clipped?: boolean; opacity: number; pixels: Uint8ClampedArray; }
+export interface Layer { group?: LayerGroup; id: string; name: string; visible: boolean; locked: boolean; alphaLocked?: boolean; clipped?: boolean; opacity: number; pixels: Uint8ClampedArray; }
 export interface AssetOrigin { project: string; id: string; sha256: string; source?: string; }
 export interface Artwork { version: 1; name: string; width: number; height: number; active: string; layers: Layer[]; origin?: AssetOrigin; }
 export interface Box { x: number; y: number; width: number; height: number; mask?: Uint8Array; }
@@ -174,7 +175,7 @@ export function movePixels(art: Artwork, original: Uint8ClampedArray, box: Box, 
 }
 export function nudgeSelection(art: Artwork, box: Box, dx: number, dy: number): Box {
   const layer = currentLayer(art);
-  if (layer.locked || !layer.visible) throw new Error("Nudging needs a visible, unlocked layer.");
+  if (layer.group?.locked || layer.group?.hidden || layer.locked || !layer.visible) throw new Error("Nudging needs a visible, unlocked layer.");
   const x = Math.max(0, Math.min(art.width - box.width, box.x + dx)), y = Math.max(0, Math.min(art.height - box.height, box.y + dy));
   if (x === box.x && y === box.y) return box;
   movePixels(art, layer.pixels.slice(), box, x - box.x, y - box.y);
@@ -215,8 +216,10 @@ export function decodeArtwork(source: string): Artwork {
     if (layer.clipped !== undefined && (typeof layer.clipped !== "boolean" || (layer.clipped && layer === data.layers[0]))) throw new Error("Invalid clipping mask.");
     if (layer.alphaLocked !== undefined && typeof layer.alphaLocked !== "boolean") throw new Error("Invalid alpha lock.");
     if (layer.locked !== undefined && typeof layer.locked !== "boolean") throw new Error("Invalid layer lock.");
-    return { id: layer.id, name: layer.name, visible: layer.visible, locked: layer.locked === true, ...(layer.clipped ? { clipped: true } : {}), ...(layer.alphaLocked ? { alphaLocked: true } : {}), opacity: layer.opacity, pixels: Uint8ClampedArray.from(binary, char => char.charCodeAt(0)) };
+    const group = readGroup(layer.group);
+    return { ...(group ? { group } : {}), id: layer.id, name: layer.name, visible: layer.visible, locked: layer.locked === true, ...(layer.clipped ? { clipped: true } : {}), ...(layer.alphaLocked ? { alphaLocked: true } : {}), opacity: layer.opacity, pixels: Uint8ClampedArray.from(binary, char => char.charCodeAt(0)) };
   });
+  validateGroups(layers);
   if (!ids.has(data.active)) throw new Error("The active layer is missing.");
   let origin: AssetOrigin | undefined;
   if (data.origin !== undefined) {
@@ -231,7 +234,7 @@ export function decodeArtwork(source: string): Artwork {
 export function mergeLayerDown(art: Artwork) {
   const index = art.layers.findIndex(layer => layer.id === art.active);
   const top = art.layers[index], below = art.layers[index - 1];
-  if (!top || !below || !top.visible || !below.visible || top.locked || below.locked || top.alphaLocked || below.alphaLocked) throw new Error("Merge needs two visible, unlocked layers.");
+  if (!top || !below || top.group?.id !== below.group?.id || top.group?.hidden || top.group?.locked || !top.visible || !below.visible || top.locked || below.locked || top.alphaLocked || below.alphaLocked) throw new Error("Merge needs two visible, unlocked layers.");
   if (top.clipped && !below.clipped) {
     clipOnto(below.pixels, top);
     art.layers.splice(index, 1);

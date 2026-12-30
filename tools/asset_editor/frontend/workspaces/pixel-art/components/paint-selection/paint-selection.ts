@@ -55,7 +55,7 @@ export function mountPaintSelection(options: Options) {
     const full = art.layers.length >= MAX_LAYERS || art.width * art.height * (art.layers.length + 1) > MAX_PIXELS;
     button("copy").disabled = !box;
     for (const operation of ["grow", "shrink", "border", "smooth"]) button(`selection-${operation}`).disabled = !box;
-    button("cut").disabled = !box || !!layer.alphaLocked || layer.locked || !layer.visible;
+    button("cut").disabled = !box || !!layer.alphaLocked || layer.group?.locked || layer.group?.hidden || layer.locked || !layer.visible;
     button("duplicate-selection").disabled = !box || full;
     button("paste").disabled = !clipboard || full;
   }

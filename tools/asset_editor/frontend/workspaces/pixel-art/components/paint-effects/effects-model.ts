@@ -7,11 +7,17 @@ function channels(hex: string) {
   return [n >> 16, n >> 8 & 255, n & 255] as const;
 }
 
+export function effectLayers(art: Artwork, all: boolean) {
+  const layers = (all ? art.layers : [currentLayer(art)]).filter(l => l.visible && !l.locked && !l.group?.hidden && !l.group?.locked);
+  if (!layers.length) throw new Error("Choose a visible unlocked layer.");
+  return layers;
+}
+
 export function replaceColor(art: Artwork, from: string, to: string, tolerance: number, all: boolean, selection?: Box) {
   if (!Number.isInteger(tolerance) || tolerance < 0 || tolerance > 255) throw new Error("Use a tolerance from 0 to 255.");
   const [r, g, b] = channels(from), rgb = channels(to);
-  const layers = (all ? art.layers : [currentLayer(art)]).filter(l => l.visible && !l.locked && !l.group?.hidden && !l.group?.locked);
-  if (!layers.length) throw new Error("Choose a visible unlocked layer.");
+  const layers = effectLayers(art, all);
+
   let changed = 0;
   for (const { pixels } of layers) {
     for (let i = 0; i < pixels.length; i += 4) {

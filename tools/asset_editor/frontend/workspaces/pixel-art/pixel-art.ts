@@ -12,7 +12,9 @@ import { mountBrushModes } from "./components/paint-brush/paint-brush.js";
 import { createRenderer } from "./paint-render.js";
 import { navigate } from "../../composables/use-navigation.js";
 import { readProjectArtwork } from "./components/paint-project/paint-project.js";
-import { extractFrame } from "./components/paint-frame/frame-model.js";
+import { frameGrid } from "./components/paint-frame/strip-model.js";
+import { mountFrameStrip } from "./components/paint-frame/frame-strip.js";
+import { extractFrame, mergeFrame } from "./components/paint-frame/frame-model.js";
 import { mountFrameControls, saveFrame, type FrameSource } from "./components/paint-frame/paint-frame.js";
 import type { StudioProject } from "../../../shared/contracts.js";
 import { createModal } from "../../components/ui-modal/ui-modal.component.js";
@@ -65,18 +67,51 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
   let transform: ReturnType<typeof mountPaintTransform> | undefined;
   let paths: ReturnType<typeof mountPaintPaths> | undefined;
   let gesture: { pixel: Plot; stamp: Plot; id: number; tool: Tool; before: Artwork; start: [number, number]; last: [number, number]; clientStart: [number, number]; dragged: boolean; selection?: Box; selectionMode: SelectionMode; lasso?: Point[]; size: number; filled: boolean } | undefined;
-  let session: (FrameSource & { restore: () => void }) | undefined;
+  let session: (FrameSource & { restore: () => void; grid: Box[]; index: number; original: Artwork }) | undefined;
+  const frames = new Map<number, { art: Artwork; history: PaintHistory }>();
+  function hasFrameEdits() {
+    return !!session && (history.canUndo || [...frames.values()].some(frame => frame.history.canUndo));
+  }
+  const strip = mountFrameStrip(() => attempt(() => {
+    if (session || !project) return;
+    const [width, height] = cellSize();
+    const box = { x: slice?.x ?? 0, y: slice?.y ?? 0, width, height };
+    const grid = frameGrid(art, box);
+    if (grid.length < 2) throw new Error("Set cell dimensions for a complete grid of 2–512 frames.");
+    const index = grid.findIndex(cell => cell.x === box.x && cell.y === box.y);
+    if (index < 0) throw new Error("Select a cell in the current grid.");
+    void queueSave();
+    beginFrames(art, box, index + 1, project.revision, true);
+  }), index => attempt(() => {
+    if (!session || index === session.index || !session.grid[index]) return;
+    const next = session.grid[index]!;
+    if (history.canUndo || history.canRedo) frames.set(session.index, { art, history });
+    session.sheet = mergeFrame(session.sheet, art, session.box);
+    session.index = index;
+    session.box = next;
+    session.number = index + 1;
+    const cached = frames.get(index);
+    const selected = art.active;
+    art = cached?.art ?? extractFrame(session.sheet, next);
+    art.active = selected;
+    history = cached?.history ?? new PaintHistory();
+    selection = slice = undefined;
+    strip.show(session.sheet, index);
+    renderAll();
+  }));
   const frameControls = mountFrameControls(() => attempt(() => void applyFrame()), () => {
     if (!session || gesture || !ready) return;
-    if (history.canUndo && !confirm("Discard the edits to this frame?")) return;
+    if (hasFrameEdits() && !confirm("Discard all pending frame edits?")) return;
+    const local = session.local;
     finishFrame();
-    navigate("animation");
+    if (!local) navigate("animation");
   });
 
   function finishFrame() {
     if (!session) return;
     paths?.cancel();
     transform?.cancel();
+    strip.close(); frames.clear();
     session.restore();
     session = undefined;
     input("layer-name").disabled = input("opacity").disabled = false;
@@ -96,13 +131,20 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     }
     const revision = project.revision;
     const sheet = await readProjectArtwork(project, id);
-    const frame = extractFrame(sheet, box);
+
     await queueSave();
     if (dirty || project?.revision !== revision || !root.hidden || session) {
       throw new Error("Could not switch safely. Check the Pixel Art draft and retry.");
     }
+    beginFrames(sheet, box, number, revision, false);
+  }
+
+  function beginFrames(sheet: Artwork, box: Box, number: number, revision: number, local: boolean) {
+    const frame = extractFrame(sheet, box);
+    const grid = frameGrid(sheet, box);
+    const index = grid.findIndex(cell => cell.x === box.x && cell.y === box.y);
     const previous = { art, history, zoom, selection, slice, tool, draft: el("draft").textContent };
-    session = { sheet, box, number, revision, restore() {
+    session = { sheet, box, number: index < 0 ? number : index + 1, revision, grid, index, local, original: sheet, restore() {
       ({ art, history, zoom, selection, slice, tool } = previous);
       el("draft").textContent = previous.draft;
     } };
@@ -111,16 +153,24 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     selection = slice = undefined;
     art = frame;
     tool = "pen";
+    strip.start(sheet, grid, index);
     el("draft").textContent = "Frame edits are temporary until applied";
     error();
     renderAll();
-    navigate("pixel-art");
+    if (!local) navigate("pixel-art");
     requestAnimationFrame(() => { if (session && !root.hidden) fit(); });
   }
 
   async function applyFrame() {
     const current = session;
     if (!current || !project || !ready) return;
+    if (current.local) {
+      const result = mergeFrame(current.sheet, art, current.box);
+      const changed = hasFrameEdits();
+      finishFrame();
+      if (changed) { const before = art; art = result; commit(before); }
+      return;
+    }
     ready = false;
     root.inert = true;
     try {
@@ -147,7 +197,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     window.clearTimeout(timer);
     timer = undefined;
     if (!dirty || !projectKey) return saveQueue;
-    const key = projectKey, token = epoch, sequence = ++saveSequence, source = encodeArtwork(art);
+    const key = projectKey, token = epoch, sequence = ++saveSequence, source = encodeArtwork(session?.original ?? art);
     saveQueue = saveQueue.catch(() => {}).then(() => writePaintDraft(key, source)).then(() => {
       if (token === epoch && sequence === saveSequence && !timer) {
         dirty = false;
@@ -229,7 +279,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     apply: (before, next) => { art = next; commit(before); } });
   for (const [id, icon, label] of [["new", "file-plus-2", "New Canvas"], ["resize", "scaling", "Resize Canvas"], ["open", "folder-open", "Open PNG or Artwork"], ["save", "download", "Download Layered Artwork"], ["export", "image", "Export PNG"]]) setButtonIcon(button(id!), icon!, label!);
 
-  function renderCanvas(source = art) { draw(source, canvas); tiles.render(); }
+  function renderCanvas(source = art) { draw(source, canvas); tiles.render(); strip.update(canvas); }
   const cellSize = slicerPanel.cellSize;
   function renderOverlay() {
     reference.resize(art.width, art.height);
@@ -559,7 +609,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); button("clear").click(); }
     if (event.key === "Escape") { event.preventDefault(); button("deselect").click(); }
   });
-  window.addEventListener("beforeunload", event => { if (dirty || gesture || transform?.pending || paths?.pending) { event.preventDefault(); void queueSave(); } });
+  window.addEventListener("beforeunload", event => { if (dirty || hasFrameEdits() || gesture || transform?.pending || paths?.pending) { event.preventDefault(); void queueSave(); } });
   document.addEventListener("visibilitychange", () => { if (document.hidden) { endGesture(true); paths?.cancel(); void queueSave(); } });
   window.addEventListener("blur", () => endGesture(true));
   window.addEventListener("hashchange", () => { if (root.hidden) { endGesture(true); paths?.cancel(); void queueSave(); } });

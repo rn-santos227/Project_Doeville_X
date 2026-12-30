@@ -1,3 +1,4 @@
+import { operation } from "./components/paint-layers/blend-model.js";
 import { compositeLayers } from "./components/paint-layers/clipping.js";
 import type { Artwork } from "./paint-model.js";
 
@@ -14,8 +15,10 @@ export function createRenderer() {
     for (const layer of compositeLayers(source.layers)) {
       scratchContext.putImageData(new ImageData(layer.pixels, source.width, source.height), 0, 0);
       ctx.globalAlpha = layer.opacity;
+      ctx.globalCompositeOperation = operation(layer.blend);
       ctx.drawImage(scratch, 0, 0);
     }
     ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
   }
 }

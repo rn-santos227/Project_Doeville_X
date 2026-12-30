@@ -1,8 +1,9 @@
+import { mergePixels, needsBackdrop, readBlend, type BlendMode } from "./components/paint-layers/blend-model.js";
 import { readGroup, validateGroups, type LayerGroup } from "./components/paint-layers/groups.js";
 import { clipOnto } from "./components/paint-layers/clipping.js";
 
 export type Color = readonly [number, number, number, number];
-export interface Layer { group?: LayerGroup; id: string; name: string; visible: boolean; locked: boolean; alphaLocked?: boolean; clipped?: boolean; opacity: number; pixels: Uint8ClampedArray; }
+export interface Layer { blend?: BlendMode; group?: LayerGroup; id: string; name: string; visible: boolean; locked: boolean; alphaLocked?: boolean; clipped?: boolean; opacity: number; pixels: Uint8ClampedArray; }
 export interface AssetOrigin { project: string; id: string; sha256: string; source?: string; }
 export interface Artwork { version: 1; name: string; width: number; height: number; active: string; layers: Layer[]; origin?: AssetOrigin; }
 export interface Box { x: number; y: number; width: number; height: number; mask?: Uint8Array; }
@@ -217,7 +218,8 @@ export function decodeArtwork(source: string): Artwork {
     if (layer.alphaLocked !== undefined && typeof layer.alphaLocked !== "boolean") throw new Error("Invalid alpha lock.");
     if (layer.locked !== undefined && typeof layer.locked !== "boolean") throw new Error("Invalid layer lock.");
     const group = readGroup(layer.group);
-    return { ...(group ? { group } : {}), id: layer.id, name: layer.name, visible: layer.visible, locked: layer.locked === true, ...(layer.clipped ? { clipped: true } : {}), ...(layer.alphaLocked ? { alphaLocked: true } : {}), opacity: layer.opacity, pixels: Uint8ClampedArray.from(binary, char => char.charCodeAt(0)) };
+    const blend = readBlend(layer.blend);
+    return { ...(blend !== "normal" ? { blend } : {}), ...(group ? { group } : {}), id: layer.id, name: layer.name, visible: layer.visible, locked: layer.locked === true, ...(layer.clipped ? { clipped: true } : {}), ...(layer.alphaLocked ? { alphaLocked: true } : {}), opacity: layer.opacity, pixels: Uint8ClampedArray.from(binary, char => char.charCodeAt(0)) };
   });
   validateGroups(layers);
   if (!ids.has(data.active)) throw new Error("The active layer is missing.");
@@ -244,14 +246,10 @@ export function mergeLayerDown(art: Artwork) {
   if (!top.clipped && (below.clipped || art.layers[index + 1]?.clipped)) {
     throw new Error("Merge the clipped details into their base first.");
   }
-  const pixels = new Uint8ClampedArray(top.pixels.length);
-  for (let i = 0; i < pixels.length; i += 4) {
-    const a = top.pixels[i + 3]! / 255 * top.opacity, b = below.pixels[i + 3]! / 255 * below.opacity, alpha = a + b * (1 - a);
-    if (!alpha) continue;
-    for (let c = 0; c < 3; c++) pixels[i + c] = (top.pixels[i + c]! * a + below.pixels[i + c]! * b * (1 - a)) / alpha;
-    pixels[i + 3] = alpha * 255;
-  }
-  art.layers.splice(index - 1, 2, { ...below, opacity: 1, pixels }); art.active = below.id;
+  if (needsBackdrop(art.layers, index)) throw new Error("Merge lower layers first or reset blend modes to Normal.");
+  const merged = { ...below, opacity: 1, pixels: mergePixels(top, below) };
+  delete merged.blend;
+  art.layers.splice(index - 1, 2, merged); art.active = below.id;
 }
 
 export class PaintHistory {

@@ -40,7 +40,7 @@ export function transformPixels(before: Artwork, source: Box, pose: TransformPos
   if (![pose.cx, pose.cy, pose.width, pose.height, pose.angle].every(Number.isFinite) || !Number.isInteger(pose.width) || !Number.isInteger(pose.height) || pose.width < 1 || pose.height < 1 || pose.width > 2048 || pose.height > 2048) throw new Error("Use a transform size between 1 and 2048 pixels.");
   const artwork = cloneArtwork(before), layer = currentLayer(artwork), region = copyPixels(before, source);
   if (layer.alphaLocked) throw new Error("Unlock alpha before transforming pixels.");
-  if (layer.locked || !layer.visible) throw new Error("Transforms need a visible, unlocked layer.");
+  if (layer.group?.locked || layer.group?.hidden || layer.locked || !layer.visible) throw new Error("Transforms need a visible, unlocked layer.");
   const initial = poseFromBox(source);
   if (Object.keys(initial).every(key => Math.abs(initial[key as keyof TransformPose] - pose[key as keyof TransformPose]) < 1e-9)) return { artwork, selection: { ...source } };
   clearPixels(artwork, source);

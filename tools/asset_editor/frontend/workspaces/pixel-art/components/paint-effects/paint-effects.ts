@@ -1,3 +1,5 @@
+import { mountAdjustments } from "./adjustment-controls.js";
+import { adjustColors } from "./adjustments.js";
 import { createIcon } from "../../../../components/ui-icon/ui-icon.component.js";
 import { createModal } from "../../../../components/ui-modal/ui-modal.component.js";
 import { button, el, input } from "../../paint-dom.js";
@@ -24,8 +26,9 @@ export function mountEffects(options: Options) {
   const count = el("effect-count"), hint = el("effect-hint");
   const replace = button("replace-color"), border = button("outline");
   const samples = el("match-swatches");
-  for (const b of [replace, border, preview, trace, apply]) b.prepend(createIcon(b.dataset.icon!));
-  let replacing = false;
+  for (const b of [replace, border, preview, trace, apply, button("adjust-reset")]) b.prepend(createIcon(b.dataset.icon!));
+  const adjustments = mountAdjustments(update);
+  let replacing = false, adjusting = false;
   let original: Artwork | undefined, result: Artwork | undefined, silhouette: Uint8ClampedArray | undefined;
   let colors: string[] = [];
 
@@ -47,7 +50,7 @@ export function mountEffects(options: Options) {
     const inner = edge.value === "inner";
     trace.disabled = inner;
     if (inner) trace.ariaPressed = "false";
-    hint.textContent = (selection ? "Selection only. " : "") + (replacing
+    hint.textContent = (selection ? "Selection only. " : "") + (adjusting ? "" : replacing
       ? "Pick a source swatch. Tolerance applies to each RGB channel. Pixel opacity stays unchanged."
       : "Writes to the active layer. Outer edges need transparent space inside the canvas and selection.");
     if (replacing) {
@@ -58,7 +61,7 @@ export function mountEffects(options: Options) {
     apply.disabled = true;
     try {
       const art = cloneArtwork(original);
-      const changed = replacing
+      const changed = adjusting ? adjustColors(art, adjustments.values, layers.value === "all", selection) : replacing
         ? replaceColor(art, match.value(), output.value(), input("effect-tolerance").valueAsNumber, layers.value === "all", selection)
         : outline(art, output.value(), input("outline-width").valueAsNumber, inner, selection, trace.ariaPressed === "true" ? silhouette : undefined);
       count.textContent = changed + (changed === 1 ? " pixel" : " pixels") + " affected";
@@ -81,12 +84,18 @@ export function mountEffects(options: Options) {
     if (!colors.includes(match.value())) match.set(colors.find(c => c !== output.value()) ?? colors[0] ?? "#000000");
   }
 
-  for (const trigger of [replace, border]) trigger.onclick = () => options.attempt(() => {
+  for (const trigger of [replace, border, adjustments.trigger]) trigger.onclick = () => options.attempt(() => {
     original = options.artwork();
     replacing = trigger === replace;
-    root.querySelector<HTMLElement>("[data-modal-title]")!.textContent = replacing ? "Replace Color" : "Automatic Outline";
+    adjusting = trigger === adjustments.trigger;
+    adjustments.reset();
+    root.querySelector<HTMLElement>("[data-adjust]")!.hidden = !adjusting;
+    root.querySelector<HTMLElement>("[data-scope]")!.hidden = trigger === border;
+    root.querySelector<HTMLElement>("[data-tolerance]")!.hidden = adjusting;
+    root.querySelector<HTMLElement>("[data-output]")!.hidden = adjusting;
+    root.querySelector<HTMLElement>("[data-modal-title]")!.textContent = adjusting ? "Color Adjustments" : replacing ? "Replace Color" : "Automatic Outline";
     root.querySelector<HTMLElement>("[data-replace]")!.hidden = !replacing;
-    root.querySelector<HTMLElement>("[data-outline]")!.hidden = replacing;
+    root.querySelector<HTMLElement>("[data-outline]")!.hidden = trigger !== border;
     preview.ariaPressed = "true";
     trace.ariaPressed = "false";
     layers.value = "active";
@@ -95,14 +104,14 @@ export function mountEffects(options: Options) {
     input("outline-width").value = "1";
     output.set(input("color").value);
     if (replacing) sources();
-    else {
+    else if (!adjusting) {
       draw(original, canvas);
       silhouette = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data;
     }
     update();
     modal.open(trigger);
   });
-  layers.onchange = () => { sources(); update(); };
+  layers.onchange = () => { if (replacing) sources(); update(); };
   edge.onchange = update;
   input("effect-tolerance").oninput = input("outline-width").oninput = update;
   preview.onclick = () => {

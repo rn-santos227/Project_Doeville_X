@@ -51,7 +51,7 @@ export function swapColors(art: Artwork, source: string[], target: string[], sel
   if (!source.length || source.length !== target.length || new Set(source).size !== source.length)
     throw new Error("Use matching palette sizes and unique source colors.");
   const layer = currentLayer(art);
-  if (layer.locked || !layer.visible) throw new Error("Select a visible unlocked layer first.");
+  if (layer.group?.locked || layer.group?.hidden || layer.locked || !layer.visible) throw new Error("Select a visible unlocked layer first.");
   const map = new Map(source.map((s, i) => [number(s), number(target[i]!)]));
   const pixels = layer.pixels;
   let changed = 0;

@@ -5,7 +5,7 @@ import type { Frame } from "../../clip.js";
 import { describe, maxEvents, namePattern, type FrameEvent } from "./events.js";
 
 export function mountEvents(trigger: HTMLButtonElement, summary: HTMLElement, commit: () => void) {
-  const modal = createModal({ id: "frame-events", title: "Frame events",
+  const modal = createModal({ id: "frame-events", title: "Frame Events",
     description: "Events fire in list order when playback enters this frame. Values are optional text.",
     content: document.querySelector<HTMLTemplateElement>("#anim-event-template")! });
   const root = modal.element.querySelector<HTMLElement>(".frame-events")!;
@@ -31,9 +31,9 @@ export function mountEvents(trigger: HTMLButtonElement, summary: HTMLElement, co
       row.append(wrapper);
       return input;
     }
-    const name = field("Event name", event?.name ?? "", "footstep", 64);
+    const name = field("Event Name", event?.name ?? "", "footstep", 64);
     field("Value", event?.value ?? "", "left", 256);
-    const remove = setButtonIcon(createButton({ size: "icon" }), "trash-2", "Remove event");
+    const remove = setButtonIcon(createButton({ size: "icon" }), "trash-2", "Remove Event");
     remove.onclick = () => { row.remove(); add.disabled = false; error.textContent = ""; };
     row.append(remove);
     list.append(row);

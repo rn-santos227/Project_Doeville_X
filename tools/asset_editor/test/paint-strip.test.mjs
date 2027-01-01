@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { newArtwork, currentLayer } from "../dist/frontend/workspaces/pixel-art/paint-model.js";
-import { frameGrid, tintGhost } from "../dist/frontend/workspaces/pixel-art/components/paint-frame/strip-model.js";
+import { frameGrid, tintGhost, playbackFrame } from "../dist/frontend/workspaces/pixel-art/components/paint-frame/strip-model.js";
 import { extractFrame, mergeFrame } from "../dist/frontend/workspaces/pixel-art/components/paint-frame/frame-model.js";
 
 const cell = { x: 0, y: 0, width: 2, height: 2 };
@@ -31,4 +31,15 @@ test("switching and applying keeps earlier edits and never mutates the original 
   }
   assert.deepEqual(boxes.map(b => currentLayer(extractFrame(sheet,b)).pixels[0]), [1,2,0,0,0,6]);
   assert.ok(currentLayer(original).pixels.every(v => v === 0));
+});
+
+test("playback respects FPS and wraps even across skipped frames", () => {
+  assert.deepEqual(playbackFrame(499, 2, 8, true), { index: 0, ended: false });
+  assert.equal(playbackFrame(500, 2, 8, true).index, 1);
+  assert.equal(playbackFrame(500, 60, 8, true).index, 6);
+  assert.equal(playbackFrame(4000, 2, 8, true).index, 0);
+});
+test("single playback holds the last frame for a full interval before ending", () => {
+  assert.deepEqual(playbackFrame(3999, 2, 8, false), { index: 7, ended: false });
+  assert.deepEqual(playbackFrame(4000, 2, 8, false), { index: 7, ended: true });
 });

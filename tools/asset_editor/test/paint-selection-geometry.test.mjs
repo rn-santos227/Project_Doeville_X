@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { clearPixels, contains, copyPixels, currentLayer, flipPixels, floodFill, newArtwork, nudgeSelection, putPixel } from "../dist/frontend/workspaces/pixel-art/paint-model.js";
-import { combineSelection, invertSelection, selectionPath } from "../dist/frontend/workspaces/pixel-art/components/paint-selection/selection-geometry.js";
+import { ellipseSelection, combineSelection, invertSelection, selectionPath } from "../dist/frontend/workspaces/pixel-art/components/paint-selection/selection-geometry.js";
 import { copySelection, cutSelection, pasteSelection } from "../dist/frontend/workspaces/pixel-art/components/paint-selection/selection-model.js";
 import { poseFromBox, transformPixels } from "../dist/frontend/workspaces/pixel-art/components/paint-transform/transform-model.js";
 
@@ -77,4 +77,22 @@ test("nearest-neighbor transforms retain masked holes, including transparent sel
   const rotated = transformPixels(art, selection, { ...poseFromBox(selection), cx: 10.5, cy: 10.5, angle: 90 });
   assert.equal(rotated.selection.mask.reduce((sum, value) => sum + value, 0), 21);
   assert.deepEqual(pixel(art, 1, 1), rgba);
+});
+
+test("intersect trims elliptical masks and excludes disjoint pixels", () => {
+  const box = { x: 0, y: 0, width: 5, height: 5 };
+  const oval = ellipseSelection(box);
+  const half = combineSelection(oval, { ...box, width: 2 }, "intersect");
+  assert.equal(half.width, 2);
+  assert.equal(contains(half, 0, 0), false);
+  assert.equal(contains(half, 1, 0), true);
+  assert.equal(combineSelection(half, { ...box, x: 3 }, "intersect"), undefined);
+  assert.equal(combineSelection(undefined, oval, "intersect"), undefined);
+});
+
+test("rotated rectangular selection excludes empty bounding corners", () => {
+  const box = { x: 3, y: 3, width: 6, height: 6 };
+  const { selection } = transformPixels(newArtwork(12,12), box, { ...poseFromBox(box), angle: 45 });
+  assert.equal(contains(selection, selection.x, selection.y), false);
+  assert.equal(contains(selection, 6, 6), true);
 });

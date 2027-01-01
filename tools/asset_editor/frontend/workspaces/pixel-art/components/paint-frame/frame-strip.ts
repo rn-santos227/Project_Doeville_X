@@ -1,3 +1,4 @@
+import { selectFrames } from "./multi-frame.js";
 import { createButton } from "../../../../components/ui-button/ui-button.component.js";
 import { createIcon, setButtonIcon } from "../../../../components/ui-icon/ui-icon.component.js";
 import { attachTooltip } from "../../../../components/ui-tooltip/ui-tooltip.component.js";
@@ -20,6 +21,31 @@ export function mountFrameStrip(open: () => void, select: (index: number) => voi
   const sample = document.createElement("canvas"), sampleCtx = sample.getContext("2d", { willReadFrequently: true })!;
   let boxes: Box[] = [], active = -1;
   const thumbs: HTMLCanvasElement[] = [];
+  const selected = new Set<number>();
+  const multi = button("strip-multi");
+  const all = setButtonIcon(button("strip-all"), "layers-2", "Select all frames");
+  const one = setButtonIcon(button("strip-one"), "square", "Active frame only");
+  multi.prepend(createIcon("copy"));
+  attachTooltip(multi, "Click thumbnails to include them in edits. Shift-click for a range. Arrows change the active frame.");
+  function highlight() {
+    const on = multi.ariaPressed === "true";
+    el("strip-batch").hidden = !on;
+    el("strip-count").textContent = selected.size + " selected";
+    for (const [i, node] of Array.from(list.children).entries()) {
+      node.ariaPressed = String(i === active || (on && selected.has(i)));
+      node.toggleAttribute("data-current", on && i === active);
+      node.ariaCurrent = String(i === active);
+    }
+  }
+  function toggle(on: boolean) {
+    multi.ariaPressed = String(on);
+    selected.clear();
+    if (on) selected.add(active);
+    highlight();
+  }
+  multi.onclick = () => toggle(multi.ariaPressed !== "true");
+  all.onclick = () => { boxes.forEach((_, i) => selected.add(i)); highlight(); };
+  one.onclick = () => toggle(true);
   prev.onclick = () => select(active - 1);
   next.onclick = () => select(active + 1);
   for (const [node, icon, text] of [
@@ -68,12 +94,14 @@ export function mountFrameStrip(open: () => void, select: (index: number) => voi
     draw(art, sheet);
     const initial = active === -1;
     active = index;
+    if (multi.ariaPressed === "true") selected.add(index);
+    highlight();
     el("strip-index").textContent = (index + 1) + " / " + boxes.length;
     prev.disabled = before.disabled = !index;
     next.disabled = after.disabled = index === boxes.length - 1;
     const current = list.children[index] as HTMLElement;
     for (const [i, node] of Array.from(list.children).entries()) {
-      node.ariaPressed = String(i === index);
+
       if (initial || i === index) thumb(i, sheet);
     }
     if (current.offsetLeft < list.scrollLeft || current.offsetLeft + current.offsetWidth > list.scrollLeft + list.clientWidth)
@@ -95,14 +123,27 @@ export function mountFrameStrip(open: () => void, select: (index: number) => voi
         thumbs.push(canvas);
         node.setAttribute("aria-label", "Edit sheet frame " + (i + 1));
         node.append(canvas, String(i + 1));
-        node.onclick = () => select(i);
+        node.onclick = event => {
+          if (multi.ariaPressed !== "true" && (event.shiftKey || event.ctrlKey || event.metaKey)) toggle(true);
+          if (multi.ariaPressed !== "true") { select(i); return; }
+          selectFrames(selected, active, i, event.shiftKey);
+          highlight();
+        };
         return node;
       }));
       show(art, index);
     },
     show,
+    targets() { return new Set(selected); },
+    refresh(art: Artwork) {
+      if (panel.hidden) return;
+      draw(art, sheet);
+      boxes.forEach((_, i) => thumb(i, sheet));
+      renderGhosts();
+    },
     update(canvas: HTMLCanvasElement) { if (!panel.hidden) thumb(active, canvas); },
     close() {
+      toggle(false);
       panel.hidden = ghosts.hidden = true;
       list.replaceChildren();
       thumbs.length = 0;

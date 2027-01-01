@@ -27,7 +27,7 @@ export function startNavigation(onView: (view: string) => void) {
   function setDrawer(open: boolean) {
     drawer.toggleAttribute("data-collapsed", !open);
     toggle.setAttribute("aria-expanded", String(open));
-    const label = open ? "Minimize navigation" : "Expand navigation";
+    const label = open ? "Minimize Navigation" : "Expand Navigation";
     toggle.setAttribute("aria-label", label);
     toggle.title = label;
   }

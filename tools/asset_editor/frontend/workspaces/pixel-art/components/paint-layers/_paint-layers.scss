@@ -28,3 +28,5 @@
   .ui-icon { width: 14px; height: 14px; }
 }
 .paint-layer-row[data-grouped="true"] { border-left: 2px solid var(--studio-success-border); margin-left: 5px; }
+
+.paint-layer-blend .ui-select { flex: 1; min-width: 94px; height: 32px; min-height: 32px; padding-block: 3px; }

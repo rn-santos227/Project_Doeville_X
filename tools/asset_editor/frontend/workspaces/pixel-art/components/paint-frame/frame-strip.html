@@ -3,6 +3,12 @@
     <button type="button" class="ui-button ui-button--small" id="paint-strip-prev">Previous frame</button>
     <output id="paint-strip-index"></output>
     <button type="button" class="ui-button ui-button--small" id="paint-strip-next">Next frame</button>
+    <button type="button" class="ui-button ui-button--small" id="paint-strip-multi" aria-pressed="false">Multi-edit</button>
+    <div class="ui-row" id="paint-strip-batch" hidden>
+      <output id="paint-strip-count"></output>
+      <button type="button" class="ui-button ui-button--small" id="paint-strip-all">Select all frames</button>
+      <button type="button" class="ui-button ui-button--small" id="paint-strip-one">Active frame only</button>
+    </div>
     <button type="button" class="ui-button ui-button--small" id="paint-onion" aria-pressed="false">Onion skin</button>
     <div class="ui-row" id="paint-onion-options" hidden>
       <button type="button" class="ui-button ui-button--small" id="paint-onion-before" aria-pressed="true">Previous</button>

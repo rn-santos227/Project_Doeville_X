@@ -1,7 +1,7 @@
 import { contains } from "../../paint-model.js";
 import type { Box } from "../../paint-model.js";
 
-export type SelectionMode = "replace" | "add" | "subtract";
+export type SelectionMode = "replace" | "add" | "subtract" | "intersect";
 const outlines = new WeakMap<Box, string>();
 export function invertSelection(previous: Box | undefined, width: number, height: number): Box | undefined {
   const canvas = { x: 0, y: 0, width, height };
@@ -20,14 +20,14 @@ export function selectionFromMask(box: Box, mask: Uint8Array): Box | undefined {
   return result;
 }
 export function combineSelection(previous: Box | undefined, area: Box, mode: SelectionMode): Box | undefined {
-  if (mode === "replace" || !previous) return mode === "subtract" ? undefined : area;
+  if (mode === "replace" || !previous) return mode === "subtract" || mode === "intersect" ? undefined : area;
   const x = mode === "add" ? Math.min(previous.x, area.x) : previous.x, y = mode === "add" ? Math.min(previous.y, area.y) : previous.y;
   const width = (mode === "add" ? Math.max(previous.x + previous.width, area.x + area.width) : previous.x + previous.width) - x;
   const height = (mode === "add" ? Math.max(previous.y + previous.height, area.y + area.height) : previous.y + previous.height) - y;
   const mask = new Uint8Array(width * height);
   for (let row = 0; row < height; row++) for (let col = 0; col < width; col++) {
     const old = contains(previous, x + col, y + row), added = contains(area, x + col, y + row);
-    if (mode === "add" ? old || added : old && !added) mask[row * width + col] = 1;
+    if (mode === "add" ? old || added : old && (mode === "intersect" ? added : !added)) mask[row * width + col] = 1;
   }
   return selectionFromMask({ x, y, width, height }, mask);
 }
@@ -53,4 +53,17 @@ export function selectionPath(box: Box): string {
     }
   }
   outlines.set(box, path); return path;
+}
+
+export function ellipseSelection(box: Box): Box {
+  const { width, height } = box;
+  const mask = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) {
+    const dy = (2 * y + 1) / height - 1;
+    for (let x = 0; x < width; x++) {
+      const dx = (2 * x + 1) / width - 1;
+      if (dx * dx + dy * dy <= 1) mask[y * width + x] = 1;
+    }
+  }
+  return { ...box, mask };
 }

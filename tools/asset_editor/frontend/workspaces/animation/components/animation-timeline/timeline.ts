@@ -73,10 +73,10 @@ export function mountTimeline(track: HTMLElement, seek: (frame: number, layer?: 
       eye.onclick = () => visibility(n);
       const name = createButton({ size: "small", variant: "quiet" });
       name.textContent = layer.name;
-      name.title = "Select layer · double-click to rename";
+      name.title = "Select Layer · Double-Click To Rename";
       name.onclick = () => seek(current, n);
       name.ondblclick = () => {
-        const value = prompt("Layer name", layer.name)?.trim();
+        const value = prompt("Layer Name", layer.name)?.trim();
         if (value) rename(n, value.slice(0, 48));
       };
       label.append(eye, name);
@@ -92,7 +92,7 @@ export function mountTimeline(track: HTMLElement, seek: (frame: number, layer?: 
         cell.tabIndex = -1;
         cell.className = filled ? "exposed" : "";
         cell.classList.toggle("tween", tween);
-        const kind = key === null ? (tween ? "Motion tween" : "Hold") : key ? (key.spriteOnly && tween ? "Sprite in motion tween" : "Keyframe") : "Blank keyframe";
+        const kind = key === null ? (tween ? "Motion Tween" : "Hold") : key ? (key.spriteOnly && tween ? "Sprite In Motion Tween" : "Keyframe") : "Blank Keyframe";
         cell.title = layer.name + " · " + (i + 1) + " · " + kind;
         cell.setAttribute("aria-label", cell.title);
         if (key !== null) cell.append(createIcon(key ? "diamond" : "circle"));
@@ -101,7 +101,7 @@ export function mountTimeline(track: HTMLElement, seek: (frame: number, layer?: 
       });
       grid.append(label, row);
     }
-    if (!count) ruler.textContent = "Click a sprite cell to start";
+    if (!count) ruler.textContent = "Click a Sprite Cell To Start";
     grid.append(head);
     track.replaceChildren(grid);
   }

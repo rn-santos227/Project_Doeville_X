@@ -14,12 +14,17 @@ export function extractFrame(sheet: Artwork, box: Box) {
 }
 
 export function mergeFrame(sheet: Artwork, frame: Artwork, box: Box) {
+  const result = cloneArtwork(sheet);
+  writeFrame(result, frame, box);
+  return result;
+}
+
+export function writeFrame(sheet: Artwork, frame: Artwork, box: Box) {
   checkBounds(sheet, box);
   if (frame.width !== box.width || frame.height !== box.height || frame.layers.length !== sheet.layers.length) {
     throw new Error("Keep the original dimensions and layers when editing a frame.");
   }
-  const result = cloneArtwork(sheet);
-  for (const layer of result.layers) {
+  for (const layer of sheet.layers) {
     const edited = frame.layers.find(item => item.id === layer.id);
     if (!edited) throw new Error("The sheet layers changed. Reopen the frame.");
     if (layer.locked || layer.group?.locked || layer.group?.hidden) continue;
@@ -29,5 +34,4 @@ export function mergeFrame(sheet: Artwork, frame: Artwork, box: Box) {
       layer.pixels.set(edited.pixels.subarray(row * stride, (row + 1) * stride), offset);
     }
   }
-  return result;
 }

@@ -45,3 +45,9 @@ test("empty and oversized selections are rejected", () => {
   assert.throws(() => captureStamp(art, box, "Empty"), /painted/);
   assert.throws(() => captureStamp(art, { ...box, width: 129 }, "Huge"), /128/);
 });
+
+test("brush presets remember independent settings and load legacy stamps", () => {
+  const brush = { name: "Eye", width: 2, height: 1, pixels: new Uint8ClampedArray(8) };
+  const items = decodeStamps(encodeStamps([brush, { ...brush, name: "Glow", spacing: 7, tint: true }]));
+  assert.deepEqual(items.map(b => [b.spacing, b.tint]), [[2, false], [7, true]]);
+});

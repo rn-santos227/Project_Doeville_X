@@ -10,7 +10,7 @@ import { dimensions, remap, type Layout } from "./layout.js";
 import { repack } from "./repack.js";
 
 export function mountManager(trigger: HTMLButtonElement, saved: (data: StudioProject) => void) {
-  const modal = createModal({ id: "sprite-manager", title: "Manage sprites",
+  const modal = createModal({ id: "sprite-manager", title: "Manage Sprites",
     description: "Select a sprite to change the source sheet. Applying updates the project clips and current draft.",
     content: document.querySelector<HTMLTemplateElement>("#sprite-manager-template")! });
   const tools = modal.element.querySelector("fieldset")!;

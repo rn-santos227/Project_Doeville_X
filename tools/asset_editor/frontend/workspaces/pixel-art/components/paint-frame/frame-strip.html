@@ -3,6 +3,12 @@
     <button type="button" class="ui-button ui-button--small" id="paint-strip-prev">Previous frame</button>
     <output id="paint-strip-index"></output>
     <button type="button" class="ui-button ui-button--small" id="paint-strip-next">Next frame</button>
+    <div class="ui-row" id="paint-playback" role="group" aria-label="Frame playback">
+      <button type="button" class="ui-button ui-button--small ui-button--primary" id="paint-strip-play" data-icon="play">Play animation</button>
+      <button type="button" class="ui-button ui-button--small" id="paint-strip-stop" data-icon="square" disabled>Stop playback</button>
+      <label>FPS <input class="ui-control" id="paint-strip-fps" type="number" min="1" max="60" step="1" value="12" aria-label="Playback FPS"></label>
+      <button type="button" class="ui-button ui-button--small" id="paint-strip-loop" aria-pressed="true">Loop playback</button>
+    </div>
     <button type="button" class="ui-button ui-button--small" id="paint-strip-multi" aria-pressed="false">Multi-edit</button>
     <div class="ui-row" id="paint-strip-batch" hidden>
       <output id="paint-strip-count"></output>

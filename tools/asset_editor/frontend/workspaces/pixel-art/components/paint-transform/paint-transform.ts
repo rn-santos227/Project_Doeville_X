@@ -1,3 +1,4 @@
+import { attachTooltip } from "../../../../components/ui-tooltip/ui-tooltip.component.js";
 import { setButtonIcon } from "../../../../components/ui-icon/ui-icon.component.js";
 import { button, el, input } from "../../paint-dom.js";
 import { cloneArtwork, currentLayer } from "../../paint-model.js";
@@ -8,9 +9,9 @@ import type { TransformHandle, TransformPose } from "./transform-model.js";
 
 interface Options {
   artwork(): Artwork; selection(): Box | undefined; zoom(): number;
-  active(): boolean; enabled(): boolean; showHandles(): boolean; panning(): boolean; selecting(): boolean;
+  active(): boolean; enabled(): boolean; showHandles(): boolean; panning(): boolean;
   preview(art?: Artwork): void; changed(): void; error(error?: unknown): void;
-  apply(before: Artwork, next: Artwork, selection?: Box): void;
+  apply(before: Artwork, next: Artwork, selection: Box | undefined, replay: (target: Artwork) => void): void;
 }
 export function mountPaintTransform(options: Options) {
   const box = document.createElement("div"); box.className = "paint-transform"; box.id = "paint-transform-box"; box.hidden = true; box.tabIndex = -1;
@@ -20,7 +21,7 @@ export function mountPaintTransform(options: Options) {
     const handle = document.createElement("button"); handle.type = "button"; handle.dataset.handle = name; handle.className = "paint-transform-handle";
     handle.style.left = `${x * 100}%`; handle.style.top = name === "rotate" ? "-18px" : `${y * 100}%`; handle.style.cursor = cursor;
     const label = name === "rotate" ? "Rotate selection" : `Resize selection ${name.toUpperCase()}`;
-    handle.setAttribute("aria-label", label); handle.title = label; box.append(handle);
+    handle.setAttribute("aria-label", label); attachTooltip(handle, label + (name === "rotate" ? " · Shift snaps rotation" : " · Shift keeps proportions")); box.append(handle);
   }
   el("surface").append(box);
   let aspectLocked = false;
@@ -57,7 +58,10 @@ export function mountPaintTransform(options: Options) {
       if (Object.keys(initial).every(key => Math.abs(pose[key as keyof TransformPose] - initial[key as keyof TransformPose]) < 1e-9)) { cancel(); return; }
       const result = transformPixels(before, source, pose);
       stopFrame(); stopDrag(); session = undefined;
-      options.apply(before, result.artwork, result.selection);
+      options.apply(before, result.artwork, result.selection, target => {
+        const transformed = transformPixels(target, source, pose);
+        currentLayer(target).pixels.set(currentLayer(transformed.artwork).pixels);
+      });
     } catch (error) { options.error(error); }
   }
   function point(event: PointerEvent) {
@@ -67,7 +71,7 @@ export function mountPaintTransform(options: Options) {
   box.addEventListener("pointerdown", event => {
     const handle = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-handle]")?.dataset.handle as TransformHandle | undefined : undefined;
     if (!handle || event.button !== 0 || drag || options.panning() || !options.active() || !enabled()) return;
-    if (!session && options.selecting() && (event.shiftKey || event.altKey)) return;
+
     event.preventDefault(); event.stopPropagation();
     if (!begin()) return;
     const position = point(event); drag = { pointer: event.pointerId, handle, pose: { ...session!.pose }, ...position };

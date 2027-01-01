@@ -46,7 +46,7 @@ export function transformPixels(before: Artwork, source: Box, pose: TransformPos
   clearPixels(artwork, source);
   const bounds = transformBounds(pose), left = Math.max(0, bounds.x), top = Math.max(0, bounds.y), right = Math.min(artwork.width, bounds.x + bounds.width), bottom = Math.min(artwork.height, bounds.y + bounds.height);
   const { cos, sin } = trig(pose.angle), pixels = layer.pixels;
-  const width = Math.max(0, right - left), height = Math.max(0, bottom - top), mask = source.mask && new Uint8Array(width * height);
+  const width = Math.max(0, right - left), height = Math.max(0, bottom - top), mask = source.mask || pose.angle % 90 !== 0 ? new Uint8Array(width * height) : undefined;
   for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
     const dx = x + .5 - pose.cx, dy = y + .5 - pose.cy;
     const u = (cos * dx + sin * dy) / pose.width + .5, v = (-sin * dx + cos * dy) / pose.height + .5;

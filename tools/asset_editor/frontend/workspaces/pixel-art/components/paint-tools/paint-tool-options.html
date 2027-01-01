@@ -5,9 +5,16 @@
   <!-- include:workspaces/pixel-art/components/paint-stamps/paint-stamps.html -->
   <!-- include:workspaces/pixel-art/components/paint-gradient/paint-gradient.html -->
   <!-- include:workspaces/pixel-art/components/paint-brush/paint-brush.html -->
+  <div id="paint-modes" role="group" aria-label="Selection modes" class="ui-row" hidden>
+    <button type="button" class="ui-button ui-button--small" id="paint-mode-replace" data-icon="square-dashed"></button>
+    <button type="button" class="ui-button ui-button--small" id="paint-mode-add" data-icon="square-plus"></button>
+    <button type="button" class="ui-button ui-button--small" id="paint-mode-subtract" data-icon="square-minus"></button>
+    <button type="button" class="ui-button ui-button--small" id="paint-mode-intersect" data-icon="squares-intersect"></button>
+    <button type="button" class="ui-button ui-button--small" id="paint-mode-ellipse" data-icon="circle-dashed"></button>
+  </div>
   <span id="paint-wand-options" class="paint-wand-options" hidden>
     <label>Tolerance <input id="paint-tolerance" class="ui-control" type="number" value="0" min="0" max="255" step="1" aria-label="Magic Wand tolerance"></label>
-    <label class="ui-choice"><input id="paint-contiguous" class="ui-checkbox" type="checkbox" checked> Contiguous</label>
+    <button type="button" class="ui-button ui-button--small" id="paint-mode-contiguous" data-icon="waypoints"></button>
   </span>
   <!-- include:workspaces/pixel-art/components/paint-paths/paint-paths.html -->
 </div>

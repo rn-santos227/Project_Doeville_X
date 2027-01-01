@@ -1,0 +1,42 @@
+<article>
+  <h3>Build a clip</h3>
+  <p>Choose a project texture and start a new clip. Give it a name such as <strong>walk</strong>. Set the cell dimensions to the size of one sprite, then check the sheet grid.</p>
+  <p><strong>Slice all</strong> replaces the timeline with the sheet sequence. Duplicate a clip before trying a different sequence. Use Play to preview the motion and Loop to repeat it. Onion skin shows neighboring poses.</p>
+  <p>Use <strong>Edit frame</strong> to change pixels in Pixel Art Editor. Apply the frame to keep your changes. Manage sprites lets you add, duplicate, reorder or delete sheet cells. Review the order before applying the sheet.</p>
+</article>
+<article>
+  <h3>Layers and keyframes</h3>
+  <p>Drag the playhead along the timeline ruler to scrub. Use separate layers for parts that move independently. Raise or lower a layer to change which sprite appears in front.</p>
+  <p>Use <strong>Keyframe</strong> where a pose changes. A blank key hides the sprite until its next key. Clear a key to let the previous pose continue. Hold extends a pose over time.</p>
+</article>
+<article>
+  <h3>Motion tweens and easing</h3>
+  <p>Select a visible layer and a starting keyframe. Enable <strong>Motion tween</strong> to edit the end pose. Drag to move, drag vertically to scale or drag around the pivot to rotate. Add a keyframe inside the span to split the motion.</p>
+  <p>Linear moves at constant speed. Ease in starts slowly, Ease out slows near the end and Ease in-out does both. Choose Custom and drag the curve handles to adjust the timing. The horizontal axis represents time and the vertical axis represents progress.</p>
+</article>
+<article>
+  <h3>Pivots, hitboxes and events</h3>
+  <p>Open Pivot &amp; hitboxes for a frame. Place the pivot at the rotation point. Draw a box around the relevant pixels and choose Body, Hurt or Attack. Apply guides to keep your changes.</p>
+  <p>Use Frame events to add named cues such as a footstep when a foot touches the ground. Apply events to keep them. A cue fires when playback enters its frame.</p>
+</article>
+<article>
+  <h3>Save, preview and export</h3>
+  <p><strong>Save to Project</strong> stores a named clip for the selected texture. Save multiple clips, then open State preview to test transitions. Hold to switch returns to the previous state when you release the key. Match cycle keeps the relative playback position across clips.</p>
+  <p>Download clip saves an editable file. Load file restores it into the draft. Save sheet downloads the PNG. Export Lua creates a GraphicsComponent for the engine. Check that the project contains the referenced texture.</p>
+</article>
+<article>
+  <h3>Keyboard shortcuts</h3>
+  <dl>
+    <dt>Ctrl/Cmd + Z</dt><dd>Undo an edit.</dd>
+    <dt>Ctrl/Cmd + Shift + Z or Ctrl/Cmd + Y</dt><dd>Redo an edit.</dd>
+    <dt>← / →</dt><dd>Step one frame with the ruler focused.</dd>
+    <dt>Home / End</dt><dd>Jump to the first or last frame on the ruler.</dd>
+  </dl>
+  <h4>State preview</h4>
+  <dl>
+    <dt>1–9, 0, A–Z</dt><dd>Switch to the saved clip with that key.</dd>
+    <dt>← / →</dt><dd>Switch to the previous or next clip.</dd>
+    <dt>Space</dt><dd>Pause or resume playback.</dd>
+    <dt>Esc</dt><dd>Close the preview.</dd>
+  </dl>
+</article>

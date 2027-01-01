@@ -1,35 +1,51 @@
 <article>
-  <h3>Canvas and project images</h3>
-  <p>Start a new canvas or open a texture or tileset from Project Images. Select a visible, unlocked layer before drawing. Save to Project updates the project image. Save Artwork keeps a separate layered copy.</p>
+  <h3>Canvas And Project Images</h3>
+  <p>Start a new canvas or open a texture or tileset from Project Images. Select a visible, unlocked layer before drawing. Save To Project updates the project image. Save Artwork keeps a separate layered copy.</p>
   <p>Mouse wheel zooms at the pointer. Shift + wheel or scrollbars pan. Drag with Hand, or hold Space and drag to pan temporarily. Use the zoom buttons or Fit to adjust the view.</p>
-  <p>Reference image opens a temporary overlay. Use Move to drag it, then turn Move off to draw. Closing the controls keeps the image visible. The eye hides it. References stay out of saves and exports.</p>
+  <p>Reference Image opens a temporary overlay. Use Move to drag it, then turn Move off to draw. Closing the controls keeps the image visible. The eye hides it. References stay out of saves and exports.</p>
 </article>
 <article>
-  <h3>Drawing and custom brushes</h3>
-  <p>Brush size controls the pen, eraser, shape outline, and spray diameter. Spray continues while held. Alt temporarily picks a color with drawing tools.</p>
+  <h3>Export Presets</h3>
+  <p>Choose <strong>Export Presets</strong> below the canvas. Canvas PNG exports all visible layers together. Use Save Artwork separately to keep editable layers.</p>
+  <p>For frame exports, set the Sprite Splicer cell width and height to divide the canvas evenly, up to 512 cells. An open frame strip supplies its own grid and includes pending edits. Frames are numbered from 1 across each row.</p>
+  <p>Single Frame PNG starts on the current frame. Sprite Sheet PNG arranges all frames in columns with transparent spacing measured in output pixels. PNG Sequence creates a ZIP of numbered images. Integer scaling keeps pixel edges sharp.</p>
+  <p>Enable JSON Metadata to package the images and a frame list in a ZIP. Each entry gives a filename, frame number, dimensions and top-left coordinates in output pixels.</p>
+  <p>Enter a name and choose Save Preset. Select a saved name to reuse or update it. A new name creates a variant. Presets stay in this browser for the active project. The source grid and current frame come from the open artwork.</p>
+</article>
+<article>
+  <h3>Autosave And Crash Recovery</h3>
+  <p>Completed edits save in this browser for the active project after half a second of inactivity, or every three seconds while editing continuously. Check the status below the canvas. Reopening the editor loads the latest saved draft automatically.</p>
+  <p>Choose <strong>Recovery</strong> below the canvas to preview up to five earlier drafts. Use <strong>Save Snapshot</strong> before a major edit to keep a separate checkpoint. The three newest manual snapshots are retained.</p>
+  <p>Interrupted frame edits appear as <strong>Frame Sheet</strong> copies, up to three per project. Finish or cancel your current frame session before opening Recovery. Applying or canceling a session clears its temporary copy.</p>
+  <p><strong>Restore As Copy</strong> opens the saved layers in an independent canvas. Undo returns to the previous artwork. Save To Project explicitly to publish changes. Recovery excludes unfinished gestures, undo history and edits made since the last completed save.</p>
+  <p>Clearing browser data removes these local copies. Use Save Artwork for a separate .dxpaint backup.</p>
+</article>
+<article>
+  <h3>Drawing And Custom Brushes</h3>
+  <p>Brush Size controls the pen, eraser, shape outline, and spray diameter. Spray continues while held. Alt temporarily picks a color with drawing tools.</p>
   <p>Mirror X draws left and right. Mirror Y draws top and bottom. Enable both for four-way symmetry around the canvas center. Reflections respect the selection. Bucket fills from each mirrored point. Dashed guides stay out of exports.</p>
-  <p>Pixel perfect sets the Pen to 1 px and removes extra pixels on right-angle turns. Increase brush size to turn it off. Use Line or Rectangle for deliberate square corners.</p>
-  <p>For Curve, click the start, the end, then a bend point. After the end point, move the pointer to preview the bend and click or press Enter to finish. For Polygon, click each corner. Enter, double-click, or Finish Shape closes it. Rectangle, Ellipse, and Polygon offer Hollow or Filled in Shape style. Hollow uses the brush size for the outline. Shapes preserve sharp pixels and commit one Undo step. Escape cancels, Backspace removes the last point, and switching tools cancels the preview. Hold Space to pan while placing points.</p>
-  <p>Select painted pixels on one layer and click Create Brush. Custom Brush (U) stamps at the pointer. Drag for repeated stamps. Adjust spacing in pixels or use the palette toggle to recolor. Save brush preset stores spacing and color mode. Save as new preset creates a variant you can rename. This browser keeps up to 16 brushes per project, each up to 128 × 128 pixels.</p>
+  <p>Pixel Perfect sets the Pen to 1 px and removes extra pixels on right-angle turns. Increase brush size to turn it off. Use Line or Rectangle for deliberate square corners.</p>
+  <p>For Curve, click the start, the end, then a bend point. After the end point, move the pointer to preview the bend and click or press Enter to finish. For Polygon, click each corner. Enter, double-click, or Finish Shape closes it. Rectangle, Ellipse, and Polygon offer Hollow or Filled in Shape Style. Hollow uses the brush size for the outline. Shapes preserve sharp pixels and commit one Undo step. Escape cancels, Backspace removes the last point, and switching tools cancels the preview. Hold Space to pan while placing points.</p>
+  <p>Select painted pixels on one layer and click Create Brush. Custom Brush (U) stamps at the pointer. Drag for repeated stamps. Adjust spacing in pixels or use the palette toggle to recolor. Save Brush Preset stores spacing and color mode. Save As New Preset creates a variant you can rename. This browser keeps up to 16 brushes per project, each up to 128 × 128 pixels.</p>
 </article>
 <article>
-  <h3>Color and shading</h3>
-  <p>Gradient (M) fills the selection or active layer. Drag to set direction or radius. Dithered uses only the two colors. Color opacity applies to both. Enable alpha lock to preserve the silhouette.</p>
-  <p>Dither (D) paints a repeating pattern in the current color. Choose density and enable Two colors to fill the gaps. Reverse swaps the pattern order. Shift temporarily reverses it.</p>
+  <h3>Color And Shading</h3>
+  <p>Gradient (M) fills the selection or active layer. Drag to set direction or radius. Dithered uses only the two colors. Color Opacity applies to both. Enable alpha lock to preserve the silhouette.</p>
+  <p>Dither (D) paints a repeating pattern in the current color. Choose density and enable Two Colors to fill the gaps. Reverse swaps the pattern order. Shift temporarily reverses it.</p>
   <p>Shade (T) lightens or darkens existing pixels by the chosen percentage once per stroke. Shift reverses the direction. Transparent pixels and opacity are preserved.</p>
   <p>Replace Color matches RGB values on the active layer or every visible unlocked layer. Tolerance sets the maximum difference in each channel. Transparent pixels are skipped and other pixels retain their opacity.</p>
-  <p>Outline traces the active layer. Inner recolors the rim. Outer adds opaque pixels in transparent space. Enable Trace visible layers for an outer outline of the combined sprite on the active layer. Both effects stay within the selection. Leave room for an outer outline.</p>
-  <p>Wrap edges continues strokes and bucket fills across opposite edges. Tiled preview shows a live 3 by 3 repeat above Layers. Exports keep the original canvas size.</p>
+  <p>Outline traces the active layer. Inner recolors the rim. Outer adds opaque pixels in transparent space. Enable Trace Visible Layers for an outer outline of the combined sprite on the active layer. Both effects stay within the selection. Leave room for an outer outline.</p>
+  <p>Wrap Edges continues strokes and bucket fills across opposite edges. Tiled Preview shows a live 3 by 3 repeat above Layers. Exports keep the original canvas size.</p>
 </article>
 <article>
-  <h3>Layers and masks</h3>
+  <h3>Layers And Masks</h3>
   <p>Group Layer creates a folder for the selected layer. Use + on a folder to add the active layer, or drag layers into the folder. Edit its name inline. Ungroup keeps every layer. Hiding or locking a group preserves individual settings.</p>
   <p>Use the down arrow on a detail layer to clip it to the first unclipped layer below. Hide the base to hide the stack. Reordering changes the mask. Release clipping to reveal the original strokes.</p>
-  <p>Alpha lock keeps each pixel’s opacity while you recolor a layer. Unlock it to erase or reshape the silhouette. In frame editing, the toggle lasts until you apply or cancel.</p>
+  <p>Alpha Lock keeps each pixel’s opacity while you recolor a layer. Unlock it to erase or reshape the silhouette. In frame editing, the toggle lasts until you apply or cancel.</p>
   <p>Blend combines the active layer with the layers below. Multiply darkens, Screen lightens, Overlay increases contrast and Additive adds light. Adjust opacity to control strength. Edit the full sheet to change layer modes.</p>
 </article>
 <article>
-  <h3>Selections and transforms</h3>
+  <h3>Selections And Transforms</h3>
   <p>Select (S) supports rectangles and ellipses. Use Shift to add, Alt to subtract or Shift + Alt to intersect with a selection. Drag a corner to resize or the round handle to rotate. Enter applies and Escape cancels.</p>
   <p>For Lasso, hold and drag around an area, then release to close the outline automatically. Shift adds and Alt subtracts, including separate areas and holes. The result works with paint, cut, copy, paste, duplication, nudging, transforms, and inversion. Escape cancels an unfinished lasso and restores the previous selection.</p>
   <p>For Polygonal Lasso (K), click each corner, then press Enter, double-click the last corner, or choose Finish Selection to close. Hold Shift on the first click to add, or Alt to subtract. That mode stays active for the outline. Escape cancels without changing the previous selection. Backspace removes a corner. It supports the same cut, copy, transform, and inversion tools as Lasso.</p>
@@ -41,28 +57,28 @@
   <p>Drag selection handles to resize or rotate with sharp nearest-neighbor pixels. The aspect lock keeps proportions. During a transform, Shift keeps proportions or snaps rotation. Enter applies. Escape cancels. Apply or cancel before changing the selection.</p>
 </article>
 <article>
-  <h3>Autotiles and terrain transitions</h3>
-  <p>Set the cell width and height in Sprite Splicer. Use Slice (C) to pick a terrain cell, then open <strong>Autotiles and terrain</strong>. Complete cells are numbered from 1, left to right and top to bottom. The generator samples visible layers.</p>
-  <p>Choose a second cell, a solid color or transparency as the background. For seamless textures, use Wrap edges while painting. Check the terrain preview for seams. Dither alternates pixels near a transition.</p>
+  <h3>Autotiles And Terrain Transitions</h3>
+  <p>Set the cell width and height in Sprite Splicer. Use Slice (C) to pick a terrain cell, then open <strong>Autotiles And Terrain</strong>. Complete cells are numbered from 1, left to right and top to bottom. The generator samples visible layers.</p>
+  <p>Choose a second cell, a solid color or transparency as the background. For seamless textures, use Wrap Edges while painting. Check the terrain preview for seams. Dither alternates pixels near a transition.</p>
   <p><strong>Autotile</strong> connects matching neighbors. Inset sets the border width on open sides. Add the values for each connected side (north 1, east 2, south 4, west 8). A tile connected north and east has mask 3.</p>
   <p><strong>Transition</strong> blends terrains using shared corners. Add the values for corners covered by the foreground (top left 1, top right 2, bottom right 4, bottom left 8). Give adjacent tiles the same values at shared points.</p>
-  <p>Both sheets contain masks 0–15 in row order on a 4 × 4 grid. Mask 3 is the fourth tile. Download PNG keeps the current canvas. Edit generated sheet opens a flattened copy for touch-ups. Undo restores the original canvas. Save the sheet separately to keep it.</p>
+  <p>Both sheets contain masks 0–15 in row order on a 4 × 4 grid. Mask 3 is the fourth tile. Download PNG keeps the current canvas. Edit Generated Sheet opens a flattened copy for touch-ups. Undo restores the original canvas. Save the sheet separately to keep it.</p>
 </article>
 <article>
-  <h3>Frame strip and playback</h3>
-  <p>Set cell width and height in Sprite Splicer, then choose Edit frame strip. Switch frames with thumbnails or arrows. Play previews the entire strip at 1–60 FPS. Toggle Loop to repeat. Stop or Escape returns to your editing frame. Enable Multi-edit and click thumbnails to include or remove frames. Shift-click selects a range from the active frame. Undo reverses a shared edit across its frames. Onion skin shows the previous frame in pink and next in blue. Apply keeps all frame edits together. Cancel discards pending frame edits.</p>
+  <h3>Frame Strip And Playback</h3>
+  <p>Set cell width and height in Sprite Splicer, then choose Edit Frame Strip. Switch frames with thumbnails or arrows. Play previews the entire strip at 1–60 FPS. Toggle Loop to repeat. Stop or Escape returns to your editing frame. Enable Multi-Edit and click thumbnails to include or remove frames. Shift-click selects a range from the active frame. Undo reverses a shared edit across its frames. Onion Skin shows the previous frame in pink and next in blue. Apply keeps all frame edits together. Cancel discards pending frame edits.</p>
 </article>
 <article>
-  <h3>Keyboard shortcuts</h3>
+  <h3>Keyboard Shortcuts</h3>
   <p>Use Ctrl on Windows/Linux or Cmd on macOS. Text fields keep their normal shortcuts.</p>
   <dl>
-  <dt>Shift + drag</dt><dd>Add an area with Select or Lasso.</dd>
-  <dt>Alt + drag</dt><dd>Subtract an area with Select or Lasso. Separate areas and holes are supported.</dd>
+  <dt>Shift + Drag</dt><dd>Add an area with Select or Lasso.</dd>
+  <dt>Alt + Drag</dt><dd>Subtract an area with Select or Lasso. Separate areas and holes are supported.</dd>
   <dt>Shift + Alt</dt><dd>Keep only the intersection of the two selections.</dd>
   <dt>Ctrl/Cmd + A</dt><dd>Select the whole canvas.</dd>
   <dt>Ctrl/Cmd + D</dt><dd>Deselect. Cancel any pending transform preview.</dd>
   <dt>Ctrl/Cmd + Shift + I</dt><dd>Invert across the whole canvas, including gaps and holes. No selection becomes Select All. Select All becomes deselected.</dd>
-  <dt>Arrow keys</dt><dd>Nudge selected pixels or a transform by 1 pixel. Hold Shift for 10 pixels.</dd>
+  <dt>Arrow Keys</dt><dd>Nudge selected pixels or a transform by 1 pixel. Hold Shift for 10 pixels.</dd>
   <dt>Ctrl/Cmd + X / C</dt><dd>Cut / copy selected pixels to the studio clipboard.</dd>
   <dt>Ctrl/Cmd + V / J</dt><dd>Paste / duplicate the selection onto a new layer, then use Move.</dd>
   <dt>Ctrl/Cmd + Z</dt><dd>Undo. Ctrl/Cmd + Shift + Z or Ctrl/Cmd + Y redoes.</dd>
@@ -70,7 +86,7 @@
   <dt>Delete / Backspace</dt><dd>Clear selected pixels, or the whole active layer when deselected.</dd>
   <dt>Escape</dt><dd>Cancel a transform or unfinished stroke. Otherwise deselect.</dd>
   </dl>
-  <h4>Tool keys</h4>
+  <h4>Tool Keys</h4>
   <dl>
   <dt>B</dt><dd>Pen</dd>
     <dt>A</dt><dd>Spray</dd>

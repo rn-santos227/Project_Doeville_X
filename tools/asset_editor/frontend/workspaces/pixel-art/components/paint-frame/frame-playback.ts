@@ -7,18 +7,18 @@ import { playbackFrame } from "./strip-model.js";
 export function mountFramePlayback(sheet: HTMLCanvasElement, prepare: () => Box[], active: () => number) {
   const controls = el("playback"), list = el("strip-list"), surface = el("surface");
   const play = button("strip-play"), fps = input("strip-fps");
-  const stop = setButtonIcon(button("strip-stop"), "square", "Stop playback");
-  const loop = setButtonIcon(button("strip-loop"), "repeat", "Loop playback");
+  const stop = setButtonIcon(button("strip-stop"), "square", "Stop Playback");
+  const loop = setButtonIcon(button("strip-loop"), "repeat", "Loop Playback");
   attachTooltip(stop, "Return to the editing frame (Esc)");
   attachTooltip(loop, "Repeat the frame strip");
   const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d")!;
   canvas.id = "paint-playback-canvas";
   canvas.hidden = true;
-  canvas.setAttribute("aria-label", "Animation preview");
+  canvas.setAttribute("aria-label", "Animation Preview");
   surface.append(canvas);
   let grid: Box[] = [], index = -1, request = 0, start = 0, rate = 12, ended = false, scroll = 0;
   function sync() {
-    const label = request ? "Pause animation" : index < 0 || ended ? "Play animation" : "Resume animation";
+    const label = request ? "Pause Animation" : index < 0 || ended ? "Play Animation" : "Resume Animation";
     setButtonIcon(play, request ? "pause" : "play", label);
     attachTooltip(play, label);
     stop.disabled = index < 0;

@@ -1,3 +1,4 @@
+import { mountFramePlayback } from "./frame-playback.js";
 import { selectFrames } from "./multi-frame.js";
 import { createButton } from "../../../../components/ui-button/ui-button.component.js";
 import { createIcon, setButtonIcon } from "../../../../components/ui-icon/ui-icon.component.js";
@@ -20,6 +21,12 @@ export function mountFrameStrip(open: () => void, select: (index: number) => voi
   const sheet = document.createElement("canvas"), draw = createRenderer();
   const sample = document.createElement("canvas"), sampleCtx = sample.getContext("2d", { willReadFrequently: true })!;
   let boxes: Box[] = [], active = -1;
+  let source: Artwork | undefined;
+  const playback = mountFramePlayback(sheet, () => {
+    if (!source) return [];
+    draw(source, sheet);
+    return boxes;
+  }, () => active);
   const thumbs: HTMLCanvasElement[] = [];
   const selected = new Set<number>();
   const multi = button("strip-multi");
@@ -110,6 +117,7 @@ export function mountFrameStrip(open: () => void, select: (index: number) => voi
   }
   return {
     start(art: Artwork, grid: Box[], index: number) {
+      source = art;
       boxes = grid;
       panel.hidden = grid.length < 2;
       if (panel.hidden) return;
@@ -134,6 +142,7 @@ export function mountFrameStrip(open: () => void, select: (index: number) => voi
       show(art, index);
     },
     show,
+    busy: playback.busy,
     targets() { return new Set(selected); },
     refresh(art: Artwork) {
       if (panel.hidden) return;
@@ -143,6 +152,8 @@ export function mountFrameStrip(open: () => void, select: (index: number) => voi
     },
     update(canvas: HTMLCanvasElement) { if (!panel.hidden) thumb(active, canvas); },
     close() {
+      playback.reset();
+      source = undefined;
       toggle(false);
       panel.hidden = ghosts.hidden = true;
       list.replaceChildren();

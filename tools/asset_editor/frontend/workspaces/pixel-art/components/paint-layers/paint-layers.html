@@ -2,6 +2,11 @@
   <div class="ui-card-header"><h2 id="paint-layers-title">Layers</h2><span class="ui-help" id="paint-layer-count"></span><button class="ui-button ui-button--small" id="paint-layer-group" type="button">Group Layer</button><button class="ui-button ui-button--small" id="paint-layer-add" type="button">New Layer</button></div>
   <div class="paint-layer-properties ui-stack">
     <label class="ui-field"><span class="sr-only">Find layer</span><input class="ui-control" type="search" id="paint-layer-filter" placeholder="Find layer…" aria-label="Find layer"></label>
+    <div class="ui-row paint-layer-blend">
+      <label class="ui-label" for="paint-layer-blend">Blend</label>
+      <select id="paint-layer-blend" aria-label="Layer blend mode" class="ui-control ui-select"></select>
+      <button class="ui-button ui-button--small" id="paint-blend-reset" type="button">Reset blend</button>
+    </div>
     <label class="ui-field"><span class="ui-label">Opacity <output id="paint-opacity-value">100%</output></span><input type="range" id="paint-opacity" min="0" max="100" value="100" aria-label="Layer opacity"></label>
   </div>
   <div class="paint-layer-list" id="paint-layers" role="group" aria-label="Layer library, top to bottom"></div>

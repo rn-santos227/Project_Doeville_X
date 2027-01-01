@@ -1,20 +1,20 @@
 <section class="ui-card">
-  <h2>Sprite sheet</h2>
-  <label class="ui-field">Project texture<select class="ui-control ui-select" id="anim-source"></select></label>
+  <h2>Sprite Sheet</h2>
+  <label class="ui-field">Project Texture<select class="ui-control ui-select" id="anim-source"></select></label>
   <div class="anim-row">
     <label class="ui-field">Cell W<input class="ui-control" id="anim-w" type="number" min="1"></label>
     <label class="ui-field">Cell H<input class="ui-control" id="anim-h" type="number" min="1"></label>
     <label class="ui-field">New ms<input class="ui-control" id="anim-ms" type="number" min="1" max="60000" value="100"></label>
   </div>
-  <div class="anim-board"><canvas id="anim-sheet" aria-label="Click a cell to append it"></canvas></div>
+  <div class="anim-board"><canvas id="anim-sheet" aria-label="Click a Cell To Append It"></canvas></div>
   <p class="ui-help" id="anim-info" role="status"></p>
-  <button class="ui-button" id="anim-manage" data-icon="grid-2x2" disabled>Manage sprites</button>
-  <button class="ui-button" id="anim-slice">Slice all · replace timeline</button>
+  <button class="ui-button" id="anim-manage" data-icon="grid-2x2" disabled>Manage Sprites</button>
+  <button class="ui-button" id="anim-slice">Slice All · Replace Timeline</button>
 </section>
 <template id="sprite-manager-template">
   <fieldset class="sprite-tools">
     <div class="sprite-actions">
-      <button class="ui-button ui-button--small" data-icon="plus">Add blank</button>
+      <button class="ui-button ui-button--small" data-icon="plus">Add Blank</button>
       <button class="ui-button ui-button--small" data-icon="copy">Duplicate</button>
       <button class="ui-button ui-button--small" data-icon="arrow-left">Earlier</button>
       <button class="ui-button ui-button--small" data-icon="arrow-right">Later</button>
@@ -23,7 +23,7 @@
     <div class="sprite-grid"></div>
     <div class="ui-help" role="status"></div>
     <div class="sprite-actions">
-      <button class="ui-button" data-icon="save">Apply sheet</button>
+      <button class="ui-button" data-icon="save">Apply Sheet</button>
       <button class="ui-button" data-modal-dismiss>Cancel</button>
     </div>
   </fieldset>

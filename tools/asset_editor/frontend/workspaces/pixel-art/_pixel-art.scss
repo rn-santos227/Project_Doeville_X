@@ -12,6 +12,8 @@
 @use "components/paint-viewport/paint-viewport";
 @use "components/paint-frame/frame-strip";
 @use "components/paint-terrain/paint-terrain";
+@use "components/paint-recovery/paint-recovery";
+@use "components/paint-export/paint-export";
 @use "components/paint-reference/paint-reference";
 @use "components/paint-transform/paint-transform";
 .paint {

@@ -5,20 +5,20 @@
 </div>
 <template id="paint-effects-template">
   <div class="paint-effect-editor">
-    <canvas aria-label="Effect preview"></canvas>
+    <canvas aria-label="Effect Preview"></canvas>
     <div class="ui-row">
       <button class="ui-button ui-button--small" data-icon="eye" aria-pressed="true" id="paint-effect-preview">Preview</button>
       <span class="ui-help" role="status" id="paint-effect-count"></span>
     </div>
     <div data-replace>
-      <label class="ui-field">Match color
-        <span class="effect-color"><input class="ui-control" type="color" id="paint-match-color" aria-label="Match color picker"><input class="ui-control" id="paint-match-hex" aria-label="Match hex" maxlength="7"></span>
+      <label class="ui-field">Match Color
+        <span class="effect-color"><input class="ui-control" type="color" id="paint-match-color" aria-label="Match Color Picker"><input class="ui-control" id="paint-match-hex" aria-label="Match Hex" maxlength="7"></span>
       </label>
-      <div class="paint-palette" id="paint-match-swatches" aria-label="Source colors"></div>
+      <div class="paint-palette" id="paint-match-swatches" aria-label="Source Colors"></div>
     </div>
       <div class="effect-line" data-scope>
         <label class="ui-field">Layers<select class="ui-control ui-select" id="paint-effect-layers">
-          <option value="active">Active layer</option><option value="all">Visible unlocked layers</option>
+          <option value="active">Active Layer</option><option value="all">Visible Unlocked Layers</option>
         </select></label>
         <label class="ui-field" data-tolerance>Tolerance<input class="ui-control" id="paint-effect-tolerance" type="number" min="0" max="255" value="0"></label>
       </div>
@@ -33,10 +33,10 @@
         </select></label>
         <label class="ui-field">Thickness<input class="ui-control" id="paint-outline-width" type="number" value="1" min="1" max="32"></label>
       </div>
-      <button class="ui-button ui-button--small" id="paint-outline-composite" aria-pressed="false" data-icon="layers-2">Trace visible layers</button>
+      <button class="ui-button ui-button--small" id="paint-outline-composite" aria-pressed="false" data-icon="layers-2">Trace Visible Layers</button>
     </div>
-    <label class="ui-field" data-output>Output color
-      <span class="effect-color"><input class="ui-control" type="color" id="paint-output-color" aria-label="Output color picker"><input class="ui-control" id="paint-output-hex" aria-label="Output hex" maxlength="7"></span>
+    <label class="ui-field" data-output>Output Color
+      <span class="effect-color"><input class="ui-control" type="color" id="paint-output-color" aria-label="Output Color Picker"><input class="ui-control" id="paint-output-hex" aria-label="Output Hex" maxlength="7"></span>
     </label>
     <p class="ui-help" id="paint-effect-hint"></p>
     <div class="ui-row">

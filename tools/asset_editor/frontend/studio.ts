@@ -26,7 +26,7 @@ const refresh = byId<HTMLButtonElement>("refresh");
 const preview = byId("preview-stage");
 const footer = byId("preview-footer");
 const details = byId<HTMLDListElement>("asset-details");
-const editImage = setButtonIcon(byId<HTMLButtonElement>("library-edit-image"), "pencil-line", "Edit in Paint");
+const editImage = setButtonIcon(byId<HTMLButtonElement>("library-edit-image"), "pencil-line", "Edit In Paint");
 const animateImage = createButton({ size: "small" });
 animateImage.textContent = "Animate";
 animateImage.hidden = true;
@@ -94,7 +94,7 @@ async function loadProject() {
   } catch (error) {
     if (request !== catalogRevision) return;
     showError(error);
-    if (!loaded) text("project-title", "Project unavailable");
+    if (!loaded) text("project-title", "Project Unavailable");
   } finally {
     if (request === catalogRevision) refresh.disabled = false;
   }
@@ -126,7 +126,7 @@ function renderProject(next: StudioProject) {
     folders = undefined;
     folderBrowser.hidden = true;
     browseButton.setAttribute("aria-expanded", "false");
-    browseButton.textContent = "Browse folders";
+    browseButton.textContent = "Browse Folders";
   }
   renderRecent();
   renderLibrary();
@@ -245,7 +245,7 @@ function renderLibrary() {
     const badge = element("span", typeMarks[asset.type], `asset-mark ${asset.type}`);
     badge.setAttribute("aria-hidden", "true");
     const label = element("span", "", "asset-label");
-    label.append(element("span", asset.id, "asset-id"), element("span", asset.available ? labels[asset.type] : "Source unavailable", "asset-kind"));
+    label.append(element("span", asset.id, "asset-id"), element("span", asset.available ? labels[asset.type] : "Source Unavailable", "asset-kind"));
     button.append(badge, label);
     row.append(button);
     return row;
@@ -265,7 +265,7 @@ function renderPreview() {
   details.replaceChildren();
   preview.replaceChildren();
   preview.classList.remove("checkerboard");
-  footer.textContent = "Asset preview";
+  footer.textContent = "Asset Preview";
   text("preview-type", asset ? labels[asset.type] : "");
   text("preview-title", asset?.id ?? "Preview");
   if (!asset) {
@@ -275,7 +275,7 @@ function renderPreview() {
   pair("Asset ID", asset.id);
   pair("Source", asset.source);
   pair("Type", labels[asset.type]);
-  if (asset.tileSize) pair("Cell size", asset.tileSize.join(" × ") + " px");
+  if (asset.tileSize) pair("Cell Size", asset.tileSize.join(" × ") + " px");
   if (!asset.available) {
     preview.append(element("p", "The registered source is unavailable."));
     return;
@@ -318,8 +318,8 @@ function renderPreview() {
       }
       preview.classList.add("checkerboard");
       preview.replaceChildren(canvas);
-      pair("Image size", `${width} × ${height} px`);
-      footer.textContent = asset.tileSize ? "Grid shows registered tileset cells" : "Transparency shown over checkerboard";
+      pair("Image Size", `${width} × ${height} px`);
+      footer.textContent = asset.tileSize ? "Grid Shows Registered Tileset Cells" : "Transparency Shown Over Checkerboard";
     });
     image.addEventListener("error", badMedia);
     image.src = url;
@@ -361,7 +361,7 @@ function renderStatus(next: PlaytestStatus) {
   }
   const runtime = byId("runtime-path");
   runtime.hidden = !next.runtime;
-  runtime.textContent = next.runtime ? `Test runtime · ${next.runtime}` : "";
+  runtime.textContent = next.runtime ? `Test Runtime · ${next.runtime}` : "";
   updateControls();
 }
 
@@ -391,7 +391,7 @@ importModal.element.addEventListener("close", () => showError(undefined, importE
 browseButton.addEventListener("click", () => {
   folderBrowser.hidden = !folderBrowser.hidden;
   browseButton.setAttribute("aria-expanded", String(!folderBrowser.hidden));
-  browseButton.textContent = folderBrowser.hidden ? "Browse folders" : "Hide folders";
+  browseButton.textContent = folderBrowser.hidden ? "Browse Folders" : "Hide Folders";
   if (!folderBrowser.hidden && !folders) void browse();
 });
 folderParent.addEventListener("click", () => { if (folders?.parent) void browse(folders.parent); });

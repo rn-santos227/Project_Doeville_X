@@ -256,12 +256,12 @@ export function mountAnimation(saved: (data: StudioProject) => void, editFrame: 
     easing.value = span?.key.easing ?? "linear";
     syncCurve(span?.key.easing === "custom" ? span.key.curve ?? defaultCurve : undefined,
       span ? (index - span.start) / (span.end - span.start) : 0, easing.disabled);
-    get("span").textContent = span ? `Frames ${span.start + 1}–${span.end + 1}` : "Select a tween";
+    get("span").textContent = span ? `Frames ${span.start + 1}–${span.end + 1}` : "Select a Tween";
     button("tween").ariaPressed = String(!!key && !!key.tween);
     get("hint").textContent = timer ? "Playing" : !layer.visible ? "Show this layer to edit it."
       : inside ? "Sprite pose follows the tween. Use Keyframe to split the motion here."
       : !key ? "Select or add a keyframe to transform a sprite."
-      : "Drag to move, drag up or down to scale, or drag around the pivot to rotate. Motion tween selects the end key for editing.";
+      : "";
     const draw = (i: number, alpha = 1) => {
       if (!image) return;
       for (const pose of composite(layers, i)) paintPose(stage.getContext("2d")!, image, pose, 0, 0, stage.width, stage.height, alpha, alpha === 1 && showGuides.ariaPressed === "true");
@@ -277,7 +277,7 @@ export function mountAnimation(saved: (data: StudioProject) => void, editFrame: 
     }
     events.sync(frame, index, !!timer);
     timeline.position(index, active);
-    get("count").textContent = frame ? `${index + 1} / ${frames.length} · ${frame.duration} ms` : "No frames";
+    get("count").textContent = frame ? `${index + 1} / ${frames.length} · ${frame.duration} ms` : "No Frames";
     duration.value = frame ? String(frame.duration) : "";
     duration.disabled = !frame || !!timer;
     for (const id of ["prev", "next", "play", "copy", "remove", "export"]) button(id).disabled = !frame;

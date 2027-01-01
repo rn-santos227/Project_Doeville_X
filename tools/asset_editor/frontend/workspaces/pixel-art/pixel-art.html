@@ -7,16 +7,16 @@
     <div class="ui-card paint-main">
       <div class="paint-toolbar">
         <div class="ui-row"><button class="ui-button ui-button--small" id="paint-undo" type="button" title="Undo (Ctrl/Cmd Z)">Undo</button><button class="ui-button ui-button--small" id="paint-redo" type="button" title="Redo (Ctrl/Cmd Shift Z)">Redo</button></div>
-        <button class="ui-button ui-button--small" id="paint-ref-toggle" type="button" aria-controls="paint-reference" aria-expanded="false" aria-pressed="false">Reference image</button>
+        <button class="ui-button ui-button--small" id="paint-ref-toggle" type="button" aria-controls="paint-reference" aria-expanded="false" aria-pressed="false">Reference Image</button>
         <!-- include:workspaces/pixel-art/components/paint-tiles/paint-tiles.html -->
-        <div class="ui-row"><button id="paint-grid" class="ui-button ui-button--small" type="button" aria-pressed="true">Pixel Grid</button><button class="ui-button ui-button--small" id="paint-zoom-out" type="button">Zoom Out</button><label class="paint-zoom"><span class="sr-only">Zoom</span><select class="ui-control ui-select" id="paint-zoom" aria-label="Canvas zoom"><option value="0.25">25%</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option><option value="8" selected>800%</option><option value="12">1200%</option><option value="16">1600%</option><option value="32">3200%</option></select></label><button class="ui-button ui-button--small" id="paint-zoom-in" type="button">Zoom In</button><button class="ui-button ui-button--small" id="paint-fit" type="button">Fit</button></div>
+        <div class="ui-row"><button id="paint-grid" class="ui-button ui-button--small" type="button" aria-pressed="true">Pixel Grid</button><button class="ui-button ui-button--small" id="paint-zoom-out" type="button">Zoom Out</button><label class="paint-zoom"><span class="sr-only">Zoom</span><select class="ui-control ui-select" id="paint-zoom" aria-label="Canvas Zoom"><option value="0.25">25%</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option><option value="8" selected>800%</option><option value="12">1200%</option><option value="16">1600%</option><option value="32">3200%</option></select></label><button class="ui-button ui-button--small" id="paint-zoom-in" type="button">Zoom In</button><button class="ui-button ui-button--small" id="paint-fit" type="button">Fit</button></div>
       </div>
       <!-- include:workspaces/pixel-art/components/paint-reference/paint-reference.html -->
       <!-- include:workspaces/pixel-art/components/paint-tools/paint-tool-options.html -->
-      <div class="paint-viewport" id="paint-viewport" tabindex="0" aria-label="Canvas viewport; mouse wheel to zoom, Hand or Space and drag to pan">
+      <div class="paint-viewport" id="paint-viewport" tabindex="0" aria-label="Canvas Viewport; mouse wheel to zoom, Hand or Space and drag to pan">
         <div class="paint-stage" id="paint-stage">
         <div class="paint-surface" id="paint-surface">
-          <canvas id="paint-canvas" width="64" height="64" tabindex="0" aria-label="Pixel art canvas. Use the drawing tools with a mouse, pen, or touch."></canvas>
+          <canvas id="paint-canvas" width="64" height="64" tabindex="0" aria-label="Pixel Art Canvas. Use the drawing tools with a mouse, pen, or touch."></canvas>
           <canvas id="paint-ghosts" hidden aria-hidden="true"></canvas>
           <div id="paint-ref-overlay" aria-hidden="true" hidden><canvas id="paint-ref-canvas" width="1" height="1"></canvas></div>
           <svg id="paint-overlay" viewBox="0 0 64 64" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -30,13 +30,13 @@
         </div>
         </div>
       </div>
-      <div class="paint-status"><span id="paint-info">64 × 64 · Pen</span><span id="paint-position"></span><span id="paint-draft" role="status">Opening draft…</span></div>
+      <div class="paint-status"><span id="paint-info">64 × 64 · Pen</span><span id="paint-position"></span><span id="paint-draft" role="status">Opening draft…</span><button class="ui-button ui-button--small ui-button--quiet" type="button" id="paint-recovery">Recovery</button><button class="ui-button ui-button--small" id="paint-export-presets" type="button">Export Presets</button></div>
       <!-- include:workspaces/pixel-art/components/paint-frame/frame-strip.html -->
       <!-- include:workspaces/pixel-art/components/paint-selection/paint-selection.html -->
       <!-- include:workspaces/pixel-art/components/paint-transform/paint-transform.html -->
     </div>
     <aside class="paint-inspector ui-stack">
-      <canvas id="paint-tile-preview" hidden aria-label="Live 3 by 3 tiled preview"></canvas>
+      <canvas id="paint-tile-preview" hidden aria-label="Live 3 By 3 Tiled Preview"></canvas>
       <!-- include:workspaces/pixel-art/components/paint-layers/paint-layers.html -->
       <!-- include:workspaces/pixel-art/components/paint-tools/paint-colors.html -->
     <!-- include:workspaces/pixel-art/components/paint-slicer/paint-slicer.html -->
@@ -45,6 +45,8 @@
   </div>
 
 </section>
+<!-- include:workspaces/pixel-art/components/paint-recovery/paint-recovery.html -->
+<!-- include:workspaces/pixel-art/components/paint-export/paint-export.html -->
 <template id="paint-document-form">
   <form class="ui-stack" id="paint-document-settings">
     <p class="ui-help" id="paint-document-help"></p>

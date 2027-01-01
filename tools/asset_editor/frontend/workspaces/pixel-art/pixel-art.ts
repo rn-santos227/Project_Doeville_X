@@ -1,3 +1,4 @@
+import { mountSelectionModes } from "./components/paint-selection/selection-modes.js";
 import { mountStamps } from "./components/paint-stamps/paint-stamps.js";
 import { mountReference } from "./components/paint-reference/paint-reference.js";
 import { mountTiles } from "./components/paint-tiles/paint-tiles.js";
@@ -32,7 +33,7 @@ import { mountPaintSlicer } from "./components/paint-slicer/paint-slicer.js";
 import { mountPaintProject } from "./components/paint-project/paint-project.js";
 import { mountPaintSelection } from "./components/paint-selection/paint-selection.js";
 import { combineSelection, invertSelection, selectionPath } from "./components/paint-selection/selection-geometry.js";
-import { mountPaintHelp } from "./components/paint-help/paint-help.js";
+
 import { magicWand } from "./components/paint-selection/magic-wand.js";
 import { appendLassoPoint, lassoPreview, lassoSelection } from "./components/paint-selection/lasso.js";
 import type { Point } from "./components/paint-paths/path-model.js";
@@ -54,7 +55,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
   const viewport = el("viewport");
   const zoomInput = el<HTMLSelectElement>("zoom");
   const settings = createModal({ id: "paint-settings", title: "Canvas Size", content: el<HTMLTemplateElement>("document-form") });
-  const help = mountPaintHelp();
+
   const replace = createModal({ id: "paint-replace", title: "Replace Canvas?", content: el<HTMLTemplateElement>("replace-form") });
   const form = document.getElementById("paint-document-settings") as HTMLFormElement;
   let history = new PaintHistory();
@@ -155,7 +156,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     selection = slice = undefined;
     art = frame;
     tool = "pen";
-    strip.start(sheet, grid, index);
+    strip.start(working, grid, index);
     el("draft").textContent = "Frame edits are temporary until applied";
     error();
     renderAll();
@@ -249,6 +250,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     else tool = id;
     renderOverlay(); renderControls();
   }
+  const modes = mountSelectionModes();
   const brushModes = mountBrushModes(renderOverlay, () => !!gesture || !!paths?.pending);
   const stamps = mountStamps(attempt, () => { selection = slice = undefined; selectionPanel.clearMessage(); chooseTool("stamp"); });
   const reference = mountReference();
@@ -280,10 +282,10 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
   const canvasViewport = mountPaintViewport({ canvas, viewport, stage: el("stage"), select: zoomInput, size: () => art, zoom: () => zoom,
     change: value => { zoom = value; zoomInput.value = String(value); renderOverlay(); renderControls(); }, canZoom: () => ready && !gesture && !canvasPan.isPanning() && !transform?.dragging });
   transform = mountPaintTransform({ artwork: () => art, selection: () => selection, zoom: () => zoom, active: () => !root.hidden && !document.querySelector("dialog[open]"),
-    selecting: () => tool === "select" || tool === "lasso" || tool === "polygon-lasso",
-    enabled: () => ready && !gesture && !paths?.pending && !canvasPan.isPanning(), showHandles: () => ["select", "move", "lasso", "polygon-lasso"].includes(tool), panning: canvasPan.wantsPan,
+
+    enabled: () => ready && !gesture && !paths?.pending && !canvasPan.isPanning(), showHandles: () => ["select", "wand", "move", "lasso", "polygon-lasso"].includes(tool), panning: canvasPan.wantsPan,
     preview: next => renderCanvas(next), changed: () => { renderOverlay(); renderControls(); }, error,
-    apply: (before, next, box) => { art = next; selection = box; slice = undefined; commit(before); } });
+    apply: (before, next, box, replay) => { art = next; selection = box; slice = undefined; commit(before, replay); } });
   paths = mountPaintPaths({ mirrors: brushOptions, artwork: () => art, selection: () => selection, color: chosenColor,
     size: () => Math.max(1, Math.min(32, Math.floor(Number(input("size").value) || 1))), filled: () => el<HTMLSelectElement>("filled").value === "filled",
     preview: next => renderCanvas(next), changed: () => { renderOverlay(); renderControls(); }, error,
@@ -336,6 +338,8 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     button("zoom-in").disabled = zoom >= levels.at(-1)!;
     paintTools.render(tool); slicerPanel.render(); selectionPanel.render(); canvasPan.sync();
     const pending = Boolean(transform?.pending || paths?.pending);
+    strip.busy(pending || !!gesture);
+    modes.render(tool, pending);
     brushModes.render(tool, pending);
     tone.render(tool);
     gradient.render(tool === "gradient");
@@ -346,7 +350,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
       !project?.project.assets.some(a => a.id === saved.id && a.available && a.type === "texture");
     for (const id of ["new", "resize", "open", "save", "export", "publish"]) button(id).disabled = pending;
     for (const id of ["clear", "flip-x", "flip-y"]) button(id).disabled = pending;
-    for (const id of ["name", "size", "filled", "tolerance", "contiguous", "selection-amount"]) input(id).disabled = pending;
+    for (const id of ["name", "size", "filled", "tolerance", "selection-amount"]) input(id).disabled = pending;
     document.querySelector<HTMLElement>(".paint-inspector")!.inert = pending;
     if (pending) for (const id of ["undo", "redo", "deselect", "cut", "copy", "paste", "duplicate-selection", "clear", "crop", "flip-x", "flip-y", "selection-grow", "selection-shrink", "selection-border", "selection-smooth"]) button(id).disabled = true;
     el("info").textContent = `${art.width} × ${art.height} · ${tools.find(entry => entry[0] === tool)![1]}`;
@@ -391,7 +395,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     const x = Math.floor((event.clientX - rect.left) / rect.width * art.width);
     const y = Math.floor((event.clientY - rect.top) / rect.height * art.height);
     // Interpolate in continuous space, then wrap each plotted pixel at the seam.
-    if (gesture && tiles.wrapping() && !["select", "move", "lasso", "slice"].includes(gesture.tool)) {
+    if (gesture && tiles.wrapping() && !["select", "wand", "move", "lasso", "slice"].includes(gesture.tool)) {
       return [Math.max(-art.width, Math.min(2 * art.width - 1, x)), Math.max(-art.height, Math.min(2 * art.height - 1, y))];
     }
     return [Math.max(0, Math.min(art.width - 1, x)), Math.max(0, Math.min(art.height - 1, y))];
@@ -411,7 +415,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
       pixels.set(currentLayer(g.before).pixels);
       if (g.tool === "line") line(...g.start, x, y, plot);
       else shape(g.tool, boxBetween(...g.start, x, y), g.filled, g.filled ? pixel : plot);
-    } else if (g.tool === "select" && g.dragged) selection = combineSelection(g.selection, boxBetween(...g.start, x, y), g.selectionMode);
+    } else if (g.tool === "select" && g.dragged) selection = combineSelection(g.selection, modes.shape(boxBetween(...g.start, x, y)), g.selectionMode);
     else if (g.tool === "lasso" && g.dragged) appendLassoPoint(g.lasso!, [x, y]);
     else if (g.tool === "move" && g.selection) {
       const dx = Math.max(-g.selection.x, Math.min(art.width - g.selection.x - g.selection.width, x - g.start[0]));
@@ -430,7 +434,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     if (cancel) { art = g.before; selection = g.selection; renderAll(); return; }
     if (g.tool === "select" || g.tool === "lasso") {
       const area = g.tool === "lasso" ? g.dragged ? lassoSelection(g.lasso!, art.width, art.height) : undefined : selectionAfterDrag(g.start, g.last, g.dragged);
-      selection = area ? combineSelection(g.selection, area, g.selectionMode) : g.selectionMode === "replace" ? undefined : g.selection;
+      selection = area ? combineSelection(g.selection, g.tool === "select" ? modes.shape(area) : area, g.selectionMode) : g.selectionMode === "replace" ? undefined : g.selection;
       selectionPanel.clearMessage(); renderOverlay(); renderControls(); return;
     }
     if (g.replay || art.layers.some((layer, i) => layer.pixels.some((value, offset) => value !== g.before.layers[i]!.pixels[offset]))) commit(g.before, g.replay, g.targets);
@@ -455,12 +459,12 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
       if (tool === "wand") {
         const tolerance = Math.max(0, Math.min(255, Math.floor(Number(input("tolerance").value) || 0)));
         input("tolerance").value = String(tolerance);
-        const area = magicWand(art, x, y, tolerance, input("contiguous").checked);
-        if (area) selection = combineSelection(selection, area, event.altKey ? "subtract" : event.shiftKey ? "add" : "replace");
+        const area = magicWand(art, x, y, tolerance, modes.contiguous());
+        if (area) selection = combineSelection(selection, area, modes.mode(event));
         slice = undefined; selectionPanel.clearMessage(); renderOverlay(); renderControls(); return;
       }
       if (!["select", "lasso", "polygon-lasso"].includes(tool)) editable();
-      if (tool === "curve" || tool === "polygon" || tool === "polygon-lasso") { paths!.click(tool, x, y, event.altKey ? "subtract" : event.shiftKey ? "add" : "replace"); return; }
+      if (tool === "curve" || tool === "polygon" || tool === "polygon-lasso") { paths!.click(tool, x, y, modes.mode(event)); return; }
       if ((tool === "move" || tool === "eraser") && currentLayer(art).alphaLocked) throw new Error("Unlock alpha to move or erase pixels.");
       if (tool === "move" && (!selection || !contains(selection, x, y))) throw new Error("Select an area first, then drag inside it with Move.");
       const mirrors = brushOptions();
@@ -507,7 +511,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
         }
       }
       const last: [number, number] = [x, y];
-      gesture = { ...marks, replay, targets, size, id: event.pointerId, tool, before, start: [x, y], last, clientStart: [event.clientX, event.clientY], dragged: false, selection: selection && { ...selection }, selectionMode: event.altKey ? "subtract" : event.shiftKey ? "add" : "replace", lasso: tool === "lasso" ? [[x, y]] : undefined, filled: el<HTMLSelectElement>("filled").value === "filled" };
+      gesture = { ...marks, replay, targets, size, id: event.pointerId, tool, before, start: [x, y], last, clientStart: [event.clientX, event.clientY], dragged: false, selection: selection && { ...selection }, selectionMode: modes.mode(event), lasso: tool === "lasso" ? [[x, y]] : undefined, filled: el<HTMLSelectElement>("filled").value === "filled" };
       canvas.setPointerCapture(event.pointerId); stroke(x, y);
       if (tool === "spray") sprayTimer = window.setInterval(() => { if (gesture?.tool === "spray") stroke(...gesture.last); }, 50);
     } catch (cause) { error(cause); endGesture(true); }
@@ -692,7 +696,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
       stamps.load(projectKey);
       const token = ++epoch;
       ready = false; dirty = false; timer = undefined; root.inert = true;
-      settings.close(); replace.close(); projectPanel.close(); help.close();
+      settings.close(); replace.close(); projectPanel.close();
       el("draft").textContent = "Opening draft…"; error();
       try {
         await previousSaves;

@@ -17,7 +17,7 @@ interface Options {
 }
 
 export function mountEffects(options: Options) {
-  const modal = createModal({ id: "paint-effects", title: "Pixel effects", content: el<HTMLTemplateElement>("effects-template") });
+  const modal = createModal({ id: "paint-effects", title: "Pixel Effects", content: el<HTMLTemplateElement>("effects-template") });
   const root = modal.element;
   const canvas = root.querySelector("canvas")!;
   const draw = createRenderer();

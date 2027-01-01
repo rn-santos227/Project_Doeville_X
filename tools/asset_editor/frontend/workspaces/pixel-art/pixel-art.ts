@@ -20,7 +20,9 @@ import { extractFrame, mergeFrame } from "./components/paint-frame/frame-model.j
 import { mountFrameControls, saveFrame, type FrameSource } from "./components/paint-frame/paint-frame.js";
 import type { StudioProject } from "../../../shared/contracts.js";
 import { createModal } from "../../components/ui-modal/ui-modal.component.js";
-import { readPaintDraft, writePaintDraft } from "../../services/paint-drafts.js";
+import { mountExport } from "./components/paint-export/paint-export.js";
+import { mountRecovery } from "./components/paint-recovery/paint-recovery.js";
+import { readPaintDraft, writePaintDraft, saveCopy, removeFrameCopy } from "../../services/paint-drafts.js";
 import { boxBetween, checkSize, clearPixels, cloneArtwork, contains, cropArtwork, currentLayer, decodeArtwork, encodeArtwork, flipPixels, floodFill, line, movePixels, newArtwork, nudgeSelection, PaintHistory, resizeArtwork, selectionAfterDrag, shape, sprayPattern } from "./paint-model.js";
 import type { Artwork, Box, Color } from "./paint-model.js";
 import { arrowNudge } from "./paint-keyboard.js";
@@ -65,6 +67,9 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
   let project: StudioProject | undefined, projectKey = "", epoch = 0, fileRequest = 0;
   let ready = false, dirty = false, timer: number | undefined, saveSequence = 0;
   let saveQueue = Promise.resolve();
+  let deadline: number | undefined, frameId = "", frameDirty = false;
+  const recovery = mountRecovery({ project: () => projectKey, artwork: () => art, attempt,
+    flush: queueSave, restore: next => attempt(() => replaceArtwork(next)) });
   let resizeMode = false, pendingReplacement: Artwork | undefined;
   let sprayTimer: number | undefined;
   let transform: ReturnType<typeof mountPaintTransform> | undefined;
@@ -109,10 +114,20 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     if (!local) navigate("animation");
   });
 
-  function finishFrame() {
+  function finishFrame(keep = false) {
     if (!session) return;
     paths?.cancel();
     transform?.cancel();
+    if (keep) void queueSave();
+    else {
+      const key = projectKey, id = frameId;
+      saveQueue = saveQueue.then(() => removeFrameCopy(key, id)).catch(() => {
+        if (key === projectKey) error(new Error("Could not clear the frame recovery copy."));
+      });
+    }
+    frameDirty = false;
+    frameId = "";
+    clearTimers();
     strip.close();
     session.restore();
     session = undefined;
@@ -146,6 +161,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     const grid = frameGrid(sheet, box);
     const index = grid.findIndex(cell => cell.x === box.x && cell.y === box.y);
     const previous = { art, history, zoom, selection, slice, tool, draft: el("draft").textContent };
+    frameId = crypto.randomUUID();
     const working = cloneArtwork(sheet);
     const edits = new FrameEdits(working, index < 0 ? [box] : grid);
     session = { sheet: working, box, number: index < 0 ? number : index + 1, revision, grid, index: Math.max(0, index), local, original: sheet, edits, restore() {
@@ -158,7 +174,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     art = frame;
     tool = "pen";
     strip.start(working, grid, index);
-    el("draft").textContent = "Frame edits are temporary until applied";
+    el("draft").textContent = "Frame edits autosave locally";
     error();
     renderAll();
     if (!local) navigate("pixel-art");
@@ -171,8 +187,16 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     if (current.local) {
       const result = mergeFrame(current.sheet, art, current.box);
       const changed = hasFrameEdits();
-      finishFrame();
-      if (changed) { const before = art; art = result; commit(before); }
+      const key = projectKey, id = frameId;
+      finishFrame(changed);
+      if (changed) {
+        const before = art;
+        art = result;
+        commit(before);
+        void queueSave().then(() => {
+          if (!dirty && projectKey === key) return removeFrameCopy(key, id);
+        }).catch(() => error(new Error("Could not clear the frame recovery copy.")));
+      }
       return;
     }
     ready = false;
@@ -197,28 +221,49 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     if (paths?.pending && !allowTransform) { error(new Error("Finish or cancel the shape first.")); return; }
     try { error(); action(); } catch (cause) { error(cause); }
   }
-  function queueSave() {
+  function clearTimers() {
     window.clearTimeout(timer);
-    timer = undefined;
-    if (!dirty || !projectKey) return saveQueue;
-    const key = projectKey, token = epoch, sequence = ++saveSequence, source = encodeArtwork(session?.original ?? art);
-    saveQueue = saveQueue.catch(() => {}).then(() => writePaintDraft(key, source)).then(() => {
-      if (token === epoch && sequence === saveSequence && !timer) {
+    window.clearTimeout(deadline);
+    timer = deadline = undefined;
+  }
+  function queueSave() {
+    clearTimers();
+    const key = projectKey, token = epoch;
+    if (session && frameDirty) {
+      frameDirty = false;
+      const id = frameId, source = hasFrameEdits() ? encodeArtwork(session.sheet) : undefined;
+      saveQueue = saveQueue.then(() => source ? saveCopy(key, source, "Frame sheet", id) : removeFrameCopy(key, id))
+        .then(() => {
+          if (frameId === id && !frameDirty) el("draft").textContent = source ? "Frame sheet saved locally" : "No pending frame edits";
+        }).catch(() => {
+          if (frameId === id) {
+            frameDirty = true;
+            el("draft").textContent = "Frame recovery unavailable · Apply to keep changes";
+          }
+        });
+    }
+    if (!dirty || !key) return saveQueue;
+    const sequence = ++saveSequence, source = encodeArtwork(session?.original ?? gesture?.before ?? art);
+    saveQueue = saveQueue.then(() => writePaintDraft(key, source)).then(() => {
+      if (token === epoch && sequence === saveSequence) {
         dirty = false;
-        el("draft").textContent = "Draft saved on this computer";
+        if (!session) el("draft").textContent = "Autosaved locally · " + new Date().toLocaleTimeString();
       }
     }).catch(() => {
-      if (token === epoch) { dirty = true; el("draft").textContent = "Draft not saved — use Save Artwork"; }
+      if (token === epoch && sequence === saveSequence) {
+        dirty = true;
+        el("draft").textContent = "Draft not saved · Use Save Artwork";
+      }
     });
     return saveQueue;
   }
   function scheduleSave() {
-    if (session) return;
-    dirty = true;
-    ++saveSequence;
-    el("draft").textContent = "Saving draft…";
+    if (session) frameDirty = true;
+    else { dirty = true; ++saveSequence; }
+    el("draft").textContent = "Autosaving…";
     window.clearTimeout(timer);
-    timer = window.setTimeout(() => { timer = undefined; void queueSave(); }, 500);
+    timer = window.setTimeout(queueSave, 500);
+    deadline ??= window.setTimeout(queueSave, 3000);
   }
   function commit(before: Artwork, replay?: FrameAction, targets = strip.targets()) {
     if (session) {
@@ -269,10 +314,15 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     commit(before);
   } });
   const layersPanel = mountPaintLayers({ refresh: renderAll, artwork: () => art, edit, select: id => attempt(() => { art.active = id; scheduleSave(); renderAll(); }) });
-  setButtonIcon(button("animate"), "clapperboard", "Animate saved texture").onclick = () => {
+  setButtonIcon(button("animate"), "clapperboard", "Animate Saved Texture").onclick = () => {
     if (art.origin) options.onAnimate(art.origin.id, slice);
   };
   const slicerPanel = mountPaintSlicer({ slice: () => slice, clear: () => { slice = undefined; }, changed: () => { renderOverlay(); renderControls(); }, attempt, export: exportPNG, extract: box => edit(() => { art = cropArtwork(art, box); delete art.origin; selection = slice = undefined; }) });
+  const exportPresets = mountExport({ attempt, source: () => {
+    const [width, height] = slicerPanel.cellSize();
+    const box = session?.box ?? { x: slice?.x ?? 0, y: slice?.y ?? 0, width, height };
+    return { art: session?.sheet ?? art, box, project: projectKey, frame: !!session };
+  } });
   const terrain = mountTerrain({ canvas, cellSize: slicerPanel.cellSize, slice: () => slice, attempt,
     apply: next => attempt(() => { if (!session) replaceArtwork(next); }) });
   const projectPanel = mountPaintProject({ artwork: () => art, project: () => project, ready: () => ready && !gesture && !transform?.pending && !paths?.pending, png: () => canvasPNG(canvas), replace: offerReplacement, saved: options.onSaved,
@@ -294,7 +344,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     preview: next => renderCanvas(next), changed: () => { renderOverlay(); renderControls(); }, error,
     selected: next => { selection = next; slice = undefined; selectionPanel.clearMessage(); renderOverlay(); renderControls(); },
     apply: (before, next) => { art = next; commit(before); } });
-  for (const [id, icon, label] of [["new", "file-plus-2", "New Canvas"], ["resize", "scaling", "Resize Canvas"], ["open", "folder-open", "Open PNG or Artwork"], ["save", "download", "Download Layered Artwork"], ["export", "image", "Export PNG"]]) setButtonIcon(button(id!), icon!, label!);
+  for (const [id, icon, label] of [["new", "file-plus-2", "New Canvas"], ["resize", "scaling", "Resize Canvas"], ["open", "folder-open", "Open PNG Or Artwork"], ["save", "download", "Download Layered Artwork"], ["export", "image", "Export PNG"]]) setButtonIcon(button(id!), icon!, label!);
 
   function renderCanvas(source = art) { draw(source, canvas); tiles.render(); strip.update(canvas); }
   const cellSize = slicerPanel.cellSize;
@@ -358,6 +408,8 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     if (pending) for (const id of ["undo", "redo", "deselect", "cut", "copy", "paste", "duplicate-selection", "clear", "crop", "flip-x", "flip-y", "selection-grow", "selection-shrink", "selection-border", "selection-smooth"]) button(id).disabled = true;
     el("info").textContent = `${art.width} × ${art.height} · ${tools.find(entry => entry[0] === tool)![1]}`;
     paths?.render(tool);
+    button("recovery").disabled = !!session || pending;
+    exportPresets.disabled = pending;
     terrain.disabled = !!session || pending;
     frameControls(session, pending);
   }
@@ -672,6 +724,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     if (event.key === "Escape") { event.preventDefault(); button("deselect").click(); }
   });
   window.addEventListener("beforeunload", event => { if (dirty || hasFrameEdits() || gesture || transform?.pending || paths?.pending) { event.preventDefault(); void queueSave(); } });
+  window.addEventListener("pagehide", () => { void queueSave(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) { endGesture(true); paths?.cancel(); void queueSave(); } });
   window.addEventListener("blur", () => endGesture(true));
   window.addEventListener("hashchange", () => { if (root.hidden) { endGesture(true); paths?.cancel(); void queueSave(); } });
@@ -686,7 +739,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     async setProject(next: StudioProject) {
       if (projectKey !== next.project.root) paths?.cancel();
       if (projectKey !== next.project.root) transform?.cancel();
-      if (session && projectKey !== next.project.root) finishFrame();
+      if (session && projectKey !== next.project.root) finishFrame(true);
       project = next;
       projectPanel.setProject(next);
       reference.setProject(next, projectKey !== next.project.root);
@@ -700,14 +753,14 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
       stamps.load(projectKey);
       const token = ++epoch;
       ready = false; dirty = false; timer = undefined; root.inert = true;
-      settings.close(); replace.close(); projectPanel.close();
+      settings.close(); replace.close(); projectPanel.close(); recovery.close();
       el("draft").textContent = "Opening draft…"; error();
       try {
         await previousSaves;
         const draft = await readPaintDraft(projectKey);
         if (token !== epoch) return;
         art = draft ? decodeArtwork(draft) : newArtwork();
-        el("draft").textContent = draft ? "Local draft restored" : "New canvas · changes save locally";
+        el("draft").textContent = draft ? "Local Draft Restored" : "New canvas · changes save locally";
       } catch (cause) {
         if (token !== epoch) return;
         art = newArtwork();
@@ -716,6 +769,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
       } finally {
         if (token === epoch) {
           ready = true; root.inert = false; selection = slice = undefined; history.reset(); renderAll();
+          void recovery.check(projectKey).catch(() => {});
           if (!root.hidden) fit();
         }
       }

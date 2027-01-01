@@ -1,3 +1,4 @@
+import { blendModes, needsBackdrop, readBlend } from "./blend-model.js";
 import { attachTooltip } from "../../../../components/ui-tooltip/ui-tooltip.component.js";
 import { groupRow } from "./group-row.js";
 import { groupLayer, moveLayer } from "./groups.js";
@@ -11,6 +12,20 @@ import type { Artwork } from "../../paint-model.js";
 interface Options { refresh(): void; artwork(): Artwork; edit(action: () => void): void; select(id: string): void; }
 export function mountPaintLayers({ artwork, edit, select, refresh }: Options) {
   const list = el("layers");
+  const blend = el<HTMLSelectElement>("layer-blend");
+  const reset = setButtonIcon(button("blend-reset"), "rotate-ccw", "Reset blend mode");
+  attachTooltip(reset, "Return the active layer to Normal without changing its pixels or opacity.");
+  blend.replaceChildren(...blendModes.map(mode => new Option(mode[0]!.toUpperCase() + mode.slice(1), mode)));
+  function changeBlend(value: string) {
+    const layer = currentLayer(artwork()), mode = readBlend(value);
+    if (layer.locked || layer.group?.locked || mode === (layer.blend ?? "normal")) return;
+    edit(() => {
+      if (mode === "normal") delete layer.blend;
+      else layer.blend = mode;
+    });
+  }
+  blend.onchange = () => changeBlend(blend.value);
+  reset.onclick = () => changeBlend("normal");
   const collapsed = new Set<string>();
   const folder = button("layer-group");
   folder.onclick = () => edit(() => {
@@ -106,12 +121,17 @@ export function mountPaintLayers({ artwork, edit, select, refresh }: Options) {
     }
     list.replaceChildren(...rows);
     if (!list.childElementCount) { const empty = document.createElement("p"); empty.className = "ui-help"; empty.textContent = "No matching layers."; list.append(empty); }
+    blend.value = active.blend ?? "normal";
+    blend.disabled = active.locked || !!active.group?.locked;
+    reset.disabled = blend.disabled || blend.value === "normal";
     input("layer-name").disabled = input("opacity").disabled = !!active.group?.locked;
     input("layer-name").value = active.name; input("opacity").value = String(Math.round(active.opacity * 100)); el("opacity-value").textContent = `${input("opacity").value}%`;
     const index = art.layers.indexOf(active), below = art.layers[index - 1];
     button("layer-up").disabled = index === art.layers.length - 1; button("layer-down").disabled = index === 0;
     button("layer-delete").disabled = art.layers.length === 1 || active.locked;
-    button("layer-merge").disabled = !below || active.group?.id !== below.group?.id || !!active.group?.hidden || !active.visible || !below.visible || active.locked || below.locked || !!active.alphaLocked || !!below.alphaLocked ||
+    const dependent = needsBackdrop(art.layers, index);
+    attachTooltip(button("layer-merge"), dependent ? "Merge lower layers first or reset blend modes to Normal." : "Combine with the layer below.");
+    button("layer-merge").disabled = dependent || !below || active.group?.id !== below.group?.id || !!active.group?.hidden || !active.visible || !below.visible || active.locked || below.locked || !!active.alphaLocked || !!below.alphaLocked ||
       (!active.clipped && !!(below.clipped || art.layers[index + 1]?.clipped));
     const full = art.layers.length >= MAX_LAYERS || art.width * art.height * (art.layers.length + 1) > MAX_PIXELS;
     button("layer-add").disabled = button("layer-copy").disabled = full;

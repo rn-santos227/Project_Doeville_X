@@ -1,21 +1,21 @@
 <div class="anim-row">
-  <button class="ui-button ui-button--small" id="anim-guides" data-icon="crosshair">Pivot &amp; hitboxes</button>
-  <button class="ui-button ui-button--small" id="anim-show-guides" data-icon="scan" aria-pressed="true">Show guides</button>
+  <button class="ui-button ui-button--small" id="anim-guides" data-icon="crosshair">Pivot &amp; Hitboxes</button>
+  <button class="ui-button ui-button--small" id="anim-show-guides" data-icon="scan" aria-pressed="true">Show Guides</button>
   <span class="ui-help" id="anim-guide-summary"></span>
 </div>
 <template id="anim-guide-template">
   <div class="guide-editor">
     <div class="guide-row">
       <button class="ui-button ui-button--small" data-icon="crosshair">Pivot</button>
-      <button class="ui-button ui-button--small" data-icon="square-dashed">Draw box</button>
-      <select class="ui-control ui-select" aria-label="Hitbox type">
+      <button class="ui-button ui-button--small" data-icon="square-dashed">Draw Box</button>
+      <select class="ui-control ui-select" aria-label="Hitbox Type">
         <option value="body">Body</option><option value="hurt">Hurt</option><option value="attack">Attack</option>
       </select>
     </div>
-    <canvas width="400" height="300" aria-label="Sprite guides"></canvas>
+    <canvas width="400" height="300" aria-label="Sprite Guides"></canvas>
     <div class="ui-help" role="status"></div>
     <div class="guide-row">
-      <select class="ui-control ui-select" aria-label="Selected guide"></select>
+      <select class="ui-control ui-select" aria-label="Selected Guide"></select>
       <button class="ui-button ui-button--small" data-icon="trash-2">Remove</button>
       <button class="ui-button ui-button--small" data-icon="undo-2">Reset</button>
     </div>
@@ -26,7 +26,7 @@
       <label class="ui-field">H<input class="ui-control" type="number" step="any"></label>
     </div>
     <div class="guide-row">
-      <button class="ui-button" data-icon="check">Apply guides</button>
+      <button class="ui-button" data-icon="check">Apply Guides</button>
       <button class="ui-button" data-modal-dismiss>Cancel</button>
     </div>
   </div>

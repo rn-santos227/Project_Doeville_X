@@ -10,6 +10,7 @@ export interface FrameSource {
   box: Box;
   number: number;
   revision: number;
+  local?: boolean;
 }
 
 export function mountFrameControls(apply: () => void, cancel: () => void) {
@@ -22,13 +23,16 @@ export function mountFrameControls(apply: () => void, cancel: () => void) {
   return (session: FrameSource | undefined, pending: boolean) => {
     bar.hidden = !session;
     document.querySelector<HTMLElement>(".paint-document")!.hidden = !!session;
+    button("strip-open").disabled = !!session || pending;
     if (!session) return;
     const { sheet, box, number } = session;
-    el("frame-title").textContent = `${sheet.origin!.id} · Frame ${number} · ${box.width} × ${box.height} at (${box.x}, ${box.y})`;
+    el("frame-title").textContent = `${sheet.origin?.id ?? sheet.name} · Frame ${number} · ${box.width} × ${box.height} at (${box.x}, ${box.y})`;
+    el("frame-note").textContent = session.local ? "Apply returns all edited frames to the sheet. Save the sheet to keep your changes." : "Apply saves all edited cells to the project, updating every clip that uses them.";
     el("target").textContent = "Editing source pixels";
     button("frame-apply").disabled = pending;
     for (const id of ["publish", "open", "new", "resize", "crop", "project-open", "slice-extract",
       "layer-group", "layer-add", "layer-copy", "layer-up", "layer-down", "layer-merge", "layer-delete"]) button(id).disabled = true;
+    el<HTMLSelectElement>("layer-blend").disabled = button("blend-reset").disabled = true;
     input("layer-name").disabled = input("opacity").disabled = true;
     for (const row of el("layers").querySelectorAll<HTMLElement>(".paint-layer-row, .paint-group-row")) {
       row.draggable = false;

@@ -48,7 +48,7 @@ export function mountClips(editor: Editor) {
     const clean = match && content(match) === content(doc);
     currentName = clean ? doc.name : "";
     select.value = currentName;
-    message.textContent = clean ? "Saved in project" : match ? "Unsaved changes" : "Browser draft";
+    message.textContent = clean ? "" : match ? "Unsaved Changes" : "Browser Draft";
   }
   function open(doc: AnimationDocument) {
     const current = decodeAnimation(editor.serialize());
@@ -79,7 +79,7 @@ export function mountClips(editor: Editor) {
       const result = await projectClips(asset, revision, write ? text : undefined, library?.token);
       if (ticket !== generation) return;
       library = result;
-      select.replaceChildren(new Option("Current draft", ""), ...result.clips.map(c => new Option(c.name, c.name)));
+      select.replaceChildren(new Option("Current Draft", ""), ...result.clips.map(c => new Option(c.name, c.name)));
       select.options[0]!.disabled = true;
       busy = false;
       if (autoOpen && result.clips[0] && editor.serialize() === text) open(result.clips[0]);
@@ -96,7 +96,7 @@ export function mountClips(editor: Editor) {
     library = undefined;
     currentName = asset = "";
     busy = false;
-    select.replaceChildren(new Option("Current draft", ""));
+    select.replaceChildren(new Option("Current Draft", ""));
     message.textContent = "";
     controls();
   }

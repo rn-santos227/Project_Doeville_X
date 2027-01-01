@@ -41,6 +41,14 @@
   <p>Drag selection handles to resize or rotate with sharp nearest-neighbor pixels. The aspect lock keeps proportions. During a transform, Shift keeps proportions or snaps rotation. Enter applies. Escape cancels. Apply or cancel before changing the selection.</p>
 </article>
 <article>
+  <h3>Autotiles and terrain transitions</h3>
+  <p>Set the cell width and height in Sprite Splicer. Use Slice (C) to pick a terrain cell, then open <strong>Autotiles and terrain</strong>. Complete cells are numbered from 1, left to right and top to bottom. The generator samples visible layers.</p>
+  <p>Choose a second cell, a solid color or transparency as the background. For seamless textures, use Wrap edges while painting. Check the terrain preview for seams. Dither alternates pixels near a transition.</p>
+  <p><strong>Autotile</strong> connects matching neighbors. Inset sets the border width on open sides. Add the values for each connected side (north 1, east 2, south 4, west 8). A tile connected north and east has mask 3.</p>
+  <p><strong>Transition</strong> blends terrains using shared corners. Add the values for corners covered by the foreground (top left 1, top right 2, bottom right 4, bottom left 8). Give adjacent tiles the same values at shared points.</p>
+  <p>Both sheets contain masks 0–15 in row order on a 4 × 4 grid. Mask 3 is the fourth tile. Download PNG keeps the current canvas. Edit generated sheet opens a flattened copy for touch-ups. Undo restores the original canvas. Save the sheet separately to keep it.</p>
+</article>
+<article>
   <h3>Frame strip and playback</h3>
   <p>Set cell width and height in Sprite Splicer, then choose Edit frame strip. Switch frames with thumbnails or arrows. Play previews the entire strip at 1–60 FPS. Toggle Loop to repeat. Stop or Escape returns to your editing frame. Enable Multi-edit and click thumbnails to include or remove frames. Shift-click selects a range from the active frame. Undo reverses a shared edit across its frames. Onion skin shows the previous frame in pink and next in blue. Apply keeps all frame edits together. Cancel discards pending frame edits.</p>
 </article>

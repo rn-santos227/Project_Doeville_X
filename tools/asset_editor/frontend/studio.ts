@@ -1,3 +1,4 @@
+import { mountStudioHelp } from "./components/studio-help/studio-help.js";
 import { mountEditorTooltips } from "./components/ui-tooltip/ui-tooltip.component.js";
 import type { Asset, AssetType, PlaytestAction, PlaytestStatus, ProjectFolders, StudioProject } from "../shared/contracts.js";
 import { mountAnimation } from "./workspaces/animation/animation.js";
@@ -9,6 +10,7 @@ import { isActivePlaytest, usePlaytest } from "./composables/use-playtest.js";
 import { assetMediaUrl, getProjectFolders, getStudioProject, openStudioProject } from "./services/studio-api.js";
 
 mountEditorTooltips();
+mountStudioHelp();
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const importModal = createModal({

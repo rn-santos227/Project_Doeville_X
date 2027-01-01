@@ -29,6 +29,7 @@ import { el, input, button } from "./paint-dom.js";
 import { mountPaintTools, tools } from "./components/paint-tools/paint-tools.js";
 import type { Tool } from "./components/paint-tools/paint-tools.js";
 import { mountPaintLayers } from "./components/paint-layers/paint-layers.js";
+import { mountTerrain } from "./components/paint-terrain/paint-terrain.js";
 import { mountPaintSlicer } from "./components/paint-slicer/paint-slicer.js";
 import { mountPaintProject } from "./components/paint-project/paint-project.js";
 import { mountPaintSelection } from "./components/paint-selection/paint-selection.js";
@@ -272,6 +273,8 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     if (art.origin) options.onAnimate(art.origin.id, slice);
   };
   const slicerPanel = mountPaintSlicer({ slice: () => slice, clear: () => { slice = undefined; }, changed: () => { renderOverlay(); renderControls(); }, attempt, export: exportPNG, extract: box => edit(() => { art = cropArtwork(art, box); delete art.origin; selection = slice = undefined; }) });
+  const terrain = mountTerrain({ canvas, cellSize: slicerPanel.cellSize, slice: () => slice, attempt,
+    apply: next => attempt(() => { if (!session) replaceArtwork(next); }) });
   const projectPanel = mountPaintProject({ artwork: () => art, project: () => project, ready: () => ready && !gesture && !transform?.pending && !paths?.pending, png: () => canvasPNG(canvas), replace: offerReplacement, saved: options.onSaved,
     originChanged: origin => { art.origin = origin; history.refreshOrigin(origin); scheduleSave(); renderAll(); }, error });
   const selectionPanel = mountPaintSelection({ artwork: () => art, selection: () => selection, attempt, edit,
@@ -355,6 +358,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     if (pending) for (const id of ["undo", "redo", "deselect", "cut", "copy", "paste", "duplicate-selection", "clear", "crop", "flip-x", "flip-y", "selection-grow", "selection-shrink", "selection-border", "selection-smooth"]) button(id).disabled = true;
     el("info").textContent = `${art.width} × ${art.height} · ${tools.find(entry => entry[0] === tool)![1]}`;
     paths?.render(tool);
+    terrain.disabled = !!session || pending;
     frameControls(session, pending);
   }
   function renderAll() {

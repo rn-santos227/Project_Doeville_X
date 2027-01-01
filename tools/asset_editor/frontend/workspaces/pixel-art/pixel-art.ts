@@ -12,6 +12,7 @@ import { mountBrushModes } from "./components/paint-brush/paint-brush.js";
 import { createRenderer } from "./paint-render.js";
 import { navigate } from "../../composables/use-navigation.js";
 import { readProjectArtwork } from "./components/paint-project/paint-project.js";
+import { FrameEdits, type FrameAction } from "./components/paint-frame/multi-frame.js";
 import { frameGrid } from "./components/paint-frame/strip-model.js";
 import { mountFrameStrip } from "./components/paint-frame/frame-strip.js";
 import { extractFrame, mergeFrame } from "./components/paint-frame/frame-model.js";
@@ -66,11 +67,11 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
   let sprayTimer: number | undefined;
   let transform: ReturnType<typeof mountPaintTransform> | undefined;
   let paths: ReturnType<typeof mountPaintPaths> | undefined;
-  let gesture: { pixel: Plot; stamp: Plot; id: number; tool: Tool; before: Artwork; start: [number, number]; last: [number, number]; clientStart: [number, number]; dragged: boolean; selection?: Box; selectionMode: SelectionMode; lasso?: Point[]; size: number; filled: boolean } | undefined;
-  let session: (FrameSource & { restore: () => void; grid: Box[]; index: number; original: Artwork }) | undefined;
-  const frames = new Map<number, { art: Artwork; history: PaintHistory }>();
+  let gesture: { replay?: FrameAction; targets: Set<number>; pixel: Plot; stamp: Plot; id: number; tool: Tool; before: Artwork; start: [number, number]; last: [number, number]; clientStart: [number, number]; dragged: boolean; selection?: Box; selectionMode: SelectionMode; lasso?: Point[]; size: number; filled: boolean } | undefined;
+  let session: (FrameSource & { restore: () => void; grid: Box[]; index: number; original: Artwork; edits: FrameEdits }) | undefined;
+
   function hasFrameEdits() {
-    return !!session && (history.canUndo || [...frames.values()].some(frame => frame.history.canUndo));
+    return !!session?.edits.dirty;
   }
   const strip = mountFrameStrip(() => attempt(() => {
     if (session || !project) return;
@@ -85,16 +86,15 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
   }), index => attempt(() => {
     if (!session || index === session.index || !session.grid[index]) return;
     const next = session.grid[index]!;
-    if (history.canUndo || history.canRedo) frames.set(session.index, { art, history });
-    session.sheet = mergeFrame(session.sheet, art, session.box);
+
     session.index = index;
     session.box = next;
     session.number = index + 1;
-    const cached = frames.get(index);
+
     const selected = art.active;
-    art = cached?.art ?? extractFrame(session.sheet, next);
+    art = session.edits.get(index);
     art.active = selected;
-    history = cached?.history ?? new PaintHistory();
+
     selection = slice = undefined;
     strip.show(session.sheet, index);
     renderAll();
@@ -111,7 +111,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     if (!session) return;
     paths?.cancel();
     transform?.cancel();
-    strip.close(); frames.clear();
+    strip.close();
     session.restore();
     session = undefined;
     input("layer-name").disabled = input("opacity").disabled = false;
@@ -144,7 +144,9 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     const grid = frameGrid(sheet, box);
     const index = grid.findIndex(cell => cell.x === box.x && cell.y === box.y);
     const previous = { art, history, zoom, selection, slice, tool, draft: el("draft").textContent };
-    session = { sheet, box, number: index < 0 ? number : index + 1, revision, grid, index, local, original: sheet, restore() {
+    const working = cloneArtwork(sheet);
+    const edits = new FrameEdits(working, index < 0 ? [box] : grid);
+    session = { sheet: working, box, number: index < 0 ? number : index + 1, revision, grid, index: Math.max(0, index), local, original: sheet, edits, restore() {
       ({ art, history, zoom, selection, slice, tool } = previous);
       el("draft").textContent = previous.draft;
     } };
@@ -216,13 +218,23 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     window.clearTimeout(timer);
     timer = window.setTimeout(() => { timer = undefined; void queueSave(); }, 500);
   }
-  function commit(before: Artwork) {
-    history.push(before);
+  function commit(before: Artwork, replay?: FrameAction, targets = strip.targets()) {
+    if (session) {
+      try {
+        session.edits.commit(session.index, before, art, targets, replay);
+        if (targets.size > 1) strip.refresh(session.sheet);
+      } catch (cause) {
+        art = before;
+        renderAll();
+        error(cause);
+        return;
+      }
+    } else history.push(before);
     scheduleSave();
     renderAll();
   }
-  function edit(action: () => void) {
-    attempt(() => { const before = cloneArtwork(art); action(); commit(before); });
+  function edit(action: () => void, replay?: FrameAction) {
+    attempt(() => { const before = cloneArtwork(art); action(); commit(before, replay); });
   }
   function fullBox(): Box { return { x: 0, y: 0, width: art.width, height: art.height }; }
   function editable() {
@@ -247,7 +259,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
   const paintTools = mountPaintTools(id => attempt(() => chooseTool(id), Boolean(paths?.pending) || id === "hand"), () => { tone.preview(); gradient.sync(); });
   const chosenColor = paintTools.color, setColor = paintTools.setColor;
   mountEffects({ artwork: () => art, selection: () => selection, attempt,
-    apply(next) { const before = art; art = next; commit(before); } });
+    apply(next, replay) { const before = art; art = next; commit(before, replay); } });
   const loadPalettes = mountPalettes({ canvas, setColor, attempt, swap(source, target) {
     const before = cloneArtwork(art);
     swapColors(art, source, target, selection);
@@ -314,8 +326,8 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
     transform?.render();
   }
   function renderControls() {
-    button("undo").disabled = !history.canUndo;
-    button("redo").disabled = !history.canRedo;
+    button("undo").disabled = session ? !session.edits.canStep(session.index, false) : !history.canUndo;
+    button("redo").disabled = session ? !session.edits.canStep(session.index, true) : !history.canRedo;
     button("crop").disabled = !selection;
     button("deselect").disabled = !selection && !slice;
     button("invert-selection").disabled = Boolean(transform?.pending || paths?.pending);
@@ -407,7 +419,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
       movePixels(art, currentLayer(g.before).pixels, g.selection, dx, dy);
       selection = { ...g.selection, x: g.selection.x + dx, y: g.selection.y + dy };
     }
-    g.last = [x, y]; renderCanvas(); renderOverlay();
+    g.last[0] = x; g.last[1] = y; renderCanvas(); renderOverlay();
   }
   function endGesture(cancel = false) {
     const g = gesture;
@@ -421,7 +433,7 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
       selection = area ? combineSelection(g.selection, area, g.selectionMode) : g.selectionMode === "replace" ? undefined : g.selection;
       selectionPanel.clearMessage(); renderOverlay(); renderControls(); return;
     }
-    if (art.layers.some((layer, i) => layer.pixels.some((value, offset) => value !== g.before.layers[i]!.pixels[offset]))) commit(g.before);
+    if (g.replay || art.layers.some((layer, i) => layer.pixels.some((value, offset) => value !== g.before.layers[i]!.pixels[offset]))) commit(g.before, g.replay, g.targets);
     else renderControls();
   }
   el("surface").addEventListener("pointerdown", event => {
@@ -454,17 +466,48 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
       const mirrors = brushOptions();
       const color: Color = tool === "eraser" ? [0, 0, 0, 0] : chosenColor();
       if (tool === "bucket") {
-        edit(() => reflect(art, mirrors, (px, py) => floodFill(art, px, py, color, selection, mirrors.wrap))(x, y));
+        const fill = (target: Artwork) => reflect(target, mirrors, (px, py) => floodFill(target, px, py, color, selection, mirrors.wrap))(x, y);
+        edit(() => fill(art), fill);
         return;
       }
       const size = Math.max(1, Math.min(32, Math.floor(Number(input("size").value) || 1)));
       const before = cloneArtwork(art);
-      const marks = brush(art, mirrors, color, size, selection);
-      if (tool === "gradient") marks.stamp = gradientStroke(art, before, selection, mirrors, x, y, gradient.options(color));
-      if (tool === "stamp") marks.stamp = stamps.stroke(art, mirrors, selection, color);
-      if (tool === "pen" && size === 1 && brushModes.perfect()) marks.stamp = perfectPen(art, mirrors, color, selection);
-      if (tool === "dither" || tool === "shade") marks.stamp = tone.stamp(tool, art, before, mirrors, size, selection, color, event.shiftKey);
-      gesture = { ...marks, size, id: event.pointerId, tool, before, start: [x, y], last: [x, y], clientStart: [event.clientX, event.clientY], dragged: false, selection: selection && { ...selection }, selectionMode: event.altKey ? "subtract" : event.shiftKey ? "add" : "replace", lasso: tool === "lasso" ? [[x, y]] : undefined, filled: el<HTMLSelectElement>("filled").value === "filled" };
+      const makeMarks = (target: Artwork, source: Artwork) => {
+        const marks = brush(target, mirrors, color, size, selection);
+        if (tool === "gradient") marks.stamp = gradientStroke(target, source, selection, mirrors, x, y, gradient.options(color));
+        if (tool === "stamp") marks.stamp = stamps.stroke(target, mirrors, selection, color);
+        if (tool === "pen" && size === 1 && brushModes.perfect()) marks.stamp = perfectPen(target, mirrors, color, selection);
+        if (tool === "dither" || tool === "shade") marks.stamp = tone.stamp(tool, target, source, mirrors, size, selection, color, event.shiftKey);
+        return marks;
+      };
+      const marks = makeMarks(art, before);
+      const targets = strip.targets();
+      let replay: FrameAction | undefined;
+      if (targets.size > 1) {
+        if (tool === "gradient" || tool === "line" || tool === "rectangle" || tool === "ellipse") {
+          const filled = el<HTMLSelectElement>("filled").value === "filled";
+          replay = target => {
+            const copy = makeMarks(target, cloneArtwork(target));
+            if (tool === "gradient") copy.stamp(...last);
+            else if (tool === "line") line(x, y, ...last, copy.stamp);
+            else if (tool === "rectangle" || tool === "ellipse") shape(tool, boxBetween(x, y, ...last), filled, filled ? copy.pixel : copy.stamp);
+          };
+        } else if (tool === "move" && selection) {
+          const box = selection;
+          replay = target => movePixels(target, currentLayer(target).pixels.slice(), box, selection!.x - box.x, selection!.y - box.y);
+        } else if (tool !== "lasso" && tool !== "select") {
+          const points: number[] = [];
+          const key = tool === "spray" ? "pixel" : "stamp";
+          const plot = marks[key];
+          marks[key] = (px, py) => { points.push(px, py); plot(px, py); };
+          replay = target => {
+            const draw = makeMarks(target, cloneArtwork(target))[key];
+            for (let i = 0; i < points.length; i += 2) draw(points[i]!, points[i + 1]!);
+          };
+        }
+      }
+      const last: [number, number] = [x, y];
+      gesture = { ...marks, replay, targets, size, id: event.pointerId, tool, before, start: [x, y], last, clientStart: [event.clientX, event.clientY], dragged: false, selection: selection && { ...selection }, selectionMode: event.altKey ? "subtract" : event.shiftKey ? "add" : "replace", lasso: tool === "lasso" ? [[x, y]] : undefined, filled: el<HTMLSelectElement>("filled").value === "filled" };
       canvas.setPointerCapture(event.pointerId); stroke(x, y);
       if (tool === "spray") sprayTimer = window.setInterval(() => { if (gesture?.tool === "spray") stroke(...gesture.last); }, 50);
     } catch (cause) { error(cause); endGesture(true); }
@@ -489,8 +532,15 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
 
   function undo(redo = false) {
     attempt(() => {
-      if (redo ? !history.canRedo : !history.canUndo) return;
-      art = redo ? history.redo(art) : history.undo(art);
+      if (session) {
+        const restored = session.edits.step(session.index, redo);
+        if (!restored) return;
+        art = restored;
+        strip.refresh(session.sheet);
+      } else {
+        if (redo ? !history.canRedo : !history.canUndo) return;
+        art = redo ? history.redo(art) : history.undo(art);
+      }
       selection = slice = undefined; scheduleSave(); renderAll();
     });
   }
@@ -518,9 +568,13 @@ export function mountPaintWorkspace(options: { onAnimate(id: string, cell?: Box)
   }));
   button("clear").addEventListener("click", () => edit(() => {
     editable(); clearPixels(art, selection ?? fullBox());
-  }));
+  }, target => clearPixels(target, selection ?? fullBox())));
   button("crop").addEventListener("click", () => edit(() => { if (selection) { art = cropArtwork(art, selection); selection = slice = undefined; } }));
-  for (const [id, horizontal] of [["flip-x", true], ["flip-y", false]] as const) button(id).addEventListener("click", () => edit(() => { editable(); const flipped = flipPixels(art, selection ?? fullBox(), horizontal); if (selection) selection = flipped; }));
+  for (const [id, horizontal] of [["flip-x", true], ["flip-y", false]] as const) button(id).addEventListener("click", () => {
+    const box = selection ?? fullBox();
+    edit(() => { editable(); const flipped = flipPixels(art, box, horizontal); if (selection) selection = flipped; },
+      target => { flipPixels(target, box, horizontal); });
+  });
   for (const id of ["new", "resize"]) button(id).addEventListener("click", () => attempt(() => {
     resizeMode = id === "resize";
     (form.elements.namedItem("width") as HTMLInputElement).value = String(resizeMode ? art.width : 64);

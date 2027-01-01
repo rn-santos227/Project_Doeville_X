@@ -23,3 +23,9 @@
 
 #paint-strip-list button[data-current] { box-shadow: inset 0 -3px var(--studio-accent); }
 #paint-strip-count { color: var(--studio-accent); }
+
+#paint-strip #paint-strip-fps { width: 62px; min-height: 30px; padding: 3px 6px; }
+#paint-strip-list button[data-playing] { outline: 2px solid var(--studio-accent); outline-offset: -2px; }
+#paint-surface.is-previewing > :not(#paint-playback-canvas) { visibility: hidden; }
+#paint-surface #paint-playback-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: default; }
+#paint-surface #paint-playback-canvas[hidden] { display: none; }

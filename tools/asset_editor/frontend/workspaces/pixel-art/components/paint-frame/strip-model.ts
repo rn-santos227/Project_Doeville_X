@@ -19,3 +19,8 @@ export function tintGhost(pixels: Uint8ClampedArray, previous: boolean) {
     pixels[i + 2] = previous ? 64 + light : 180 + light;
   }
 }
+
+export function playbackFrame(elapsedMs: number, fps: number, count: number, loop: boolean) {
+  const index = Math.floor(elapsedMs * fps / 1000);
+  return { index: loop ? index % count : Math.min(index, count - 1), ended: !loop && index >= count };
+}

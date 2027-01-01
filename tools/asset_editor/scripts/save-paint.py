@@ -35,6 +35,7 @@ def validate_artwork(source, width, height):
         type(layer.get("visible")) is not bool or type(layer.get("locked", False)) is not bool or
         type(layer.get("alphaLocked", False)) is not bool or
         type(layer.get("clipped", False)) is not bool or (layer is layers[0] and layer.get("clipped")) or
+        layer.get("blend", "normal") not in ("normal", "multiply", "screen", "overlay", "additive") or
         type(layer.get("opacity")) not in (float, int) or not 0 <= layer["opacity"] <= 1 or
         not isinstance(layer.get("pixels"), str) or
         len(layer["pixels"]) != 4 * ((width * height * 4 + 2) // 3)):

@@ -31,7 +31,7 @@ export function mountEditorTooltips() {
     const trigger = event.target instanceof Element && event.target.closest("button");
     if (!trigger || trigger === active || !(trigger.matches(".ui-button--icon") || trigger.querySelector(".ui-icon"))) return;
     const dialog = trigger.closest("dialog");
-    if (!trigger.closest("#view-pixel-art, #view-animation") &&
+    if (!trigger.closest("#view-pixel-art, #view-animation, #studio-help-open") &&
         !(dialog && ["#animation", "#pixel-art"].includes(location.hash))) return;
     if (event instanceof PointerEvent ? event.pointerType === "touch" || event.buttons : !trigger.matches(":focus-visible")) return;
 

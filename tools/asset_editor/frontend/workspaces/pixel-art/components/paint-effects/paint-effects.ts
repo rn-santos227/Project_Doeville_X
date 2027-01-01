@@ -13,7 +13,7 @@ interface Options {
   artwork(): Artwork;
   selection(): Box | undefined;
   attempt(action: () => void): void;
-  apply(next: Artwork): void;
+  apply(next: Artwork, replay: (target: Artwork) => void): void;
 }
 
 export function mountEffects(options: Options) {
@@ -124,7 +124,19 @@ export function mountEffects(options: Options) {
   };
   apply.onclick = () => {
     if (!result || original !== options.artwork()) return;
-    options.apply(result);
+    options.apply(result, target => {
+      const selection = options.selection();
+      if (adjusting) adjustColors(target, adjustments.values, layers.value === "all", selection);
+      else if (replacing) replaceColor(target, match.value(), output.value(), input("effect-tolerance").valueAsNumber, layers.value === "all", selection);
+      else {
+        let mask: Uint8ClampedArray | undefined;
+        if (trace.ariaPressed === "true") {
+          draw(target, canvas);
+          mask = canvas.getContext("2d")!.getImageData(0, 0, target.width, target.height).data;
+        }
+        outline(target, output.value(), input("outline-width").valueAsNumber, edge.value === "inner", selection, mask);
+      }
+    });
     modal.close();
   };
   root.addEventListener("close", () => { original = result = silhouette = undefined; });

@@ -4,7 +4,7 @@ import { AnimationHistory } from "./history.js";
 export function mountHistory(root: HTMLElement, restore: (text: string) => void) {
   const history = new AnimationHistory();
   const undo = setButtonIcon(root.querySelector<HTMLButtonElement>("#anim-undo")!, "undo-2", "Undo (Ctrl/Cmd Z)");
-  const redo = setButtonIcon(root.querySelector<HTMLButtonElement>("#anim-redo")!, "redo-2", "Redo (Ctrl/Cmd Shift Z or Ctrl Y)");
+  const redo = setButtonIcon(root.querySelector<HTMLButtonElement>("#anim-redo")!, "redo-2", "Redo (Ctrl/Cmd Shift Z Or Ctrl Y)");
   function update() {
     undo.disabled = !history.canUndo;
     redo.disabled = !history.canRedo;

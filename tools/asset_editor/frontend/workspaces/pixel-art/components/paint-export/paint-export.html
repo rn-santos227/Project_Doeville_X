@@ -1,0 +1,29 @@
+<template id="paint-export-content">
+  <div class="ui-stack">
+    <div class="ui-row">
+      <select class="ui-control ui-select" id="paint-presets" aria-label="Saved Presets"></select>
+      <input class="ui-control" id="paint-preset-name" maxlength="48" placeholder="Preset Name" aria-label="Preset Name">
+      <button type="button" class="ui-button" id="paint-preset-save">Save Preset</button>
+      <button type="button" class="ui-button" id="paint-preset-delete">Delete Preset</button>
+    </div>
+    <div class="paint-pair">
+      <label class="ui-field">Output<select class="ui-control ui-select" id="paint-output">
+        <option value="canvas">Canvas PNG</option>
+        <option value="frame">Single Frame PNG</option>
+        <option value="sheet">Sprite Sheet PNG</option>
+        <option value="sequence">PNG Sequence (ZIP)</option>
+      </select></label>
+      <label class="ui-field">Scale (×)<input class="ui-control" type="number" min="1" max="16" id="paint-output-scale"></label>
+      <label class="ui-field">Frame Number<input class="ui-control" type="number" min="1" id="paint-output-frame"></label>
+      <label class="ui-field">Columns<input class="ui-control" type="number" min="1" max="512" id="paint-output-columns"></label>
+      <label class="ui-field">Spacing (px)<input class="ui-control" type="number" min="0" max="64" id="paint-output-gap"></label>
+    </div>
+    <canvas id="paint-output-preview" aria-label="Export Preview"></canvas>
+    <div class="ui-help" role="status" id="paint-output-info"></div>
+    <div class="ui-row">
+      <button type="button" class="ui-button" id="paint-output-meta" aria-pressed="false">JSON Metadata</button>
+      <button type="button" class="ui-button ui-button--primary" id="paint-output-download">Download</button>
+      <button type="button" class="ui-button ui-button--quiet" data-modal-dismiss>Cancel</button>
+    </div>
+  </div>
+</template>

@@ -5,7 +5,7 @@ import { center, maxBoxes, type Box, type Guides, type Point } from "./geometry.
 import { overlay } from "./overlay.js";
 
 export function mountGuides(trigger: HTMLButtonElement) {
-  const modal = createModal({ id: "frame-guides", title: "Pivot & hitboxes",
+  const modal = createModal({ id: "frame-guides", title: "Pivot & Hitboxes",
     content: document.querySelector<HTMLTemplateElement>("#anim-guide-template")! });
   const root = modal.element.querySelector<HTMLElement>(".guide-editor")!;
   const canvas = root.querySelector("canvas")!;
@@ -42,7 +42,7 @@ export function mountGuides(trigger: HTMLButtonElement) {
       pivot!.ariaPressed = String(!drawing);
       draw!.ariaPressed = String(drawing);
       remove!.disabled = !box;
-      selection.replaceChildren(new Option("Pivot", "-1"), ...guides.boxes.map((b, i) => new Option((i + 1) + " · " + b.kind, String(i))));
+      selection.replaceChildren(new Option("Pivot", "-1"), ...guides.boxes.map((b, i) => new Option((i + 1) + " · " + b.kind[0]!.toUpperCase() + b.kind.slice(1), String(i))));
       selection.value = drawing && !box ? "" : String(selected);
       const point = box ?? guides.pivot;
       const values = [point.x * w, point.y * h, box && box.w * w, box && box.h * h];

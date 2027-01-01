@@ -8,7 +8,7 @@ import { baseLayer, composite } from "../animation-timeline/model.js";
 import { createPlayer, shortcuts } from "./player.js";
 
 export function mountStatePreview(trigger: HTMLButtonElement) {
-  const modal = createModal({ id: "animation-states", title: "State preview",
+  const modal = createModal({ id: "animation-states", title: "State Preview",
     description: "Saved clips only. Press a shortcut or use ← → to switch. Space pauses playback. Esc closes.",
     content: document.querySelector<HTMLTemplateElement>("#anim-states-template")! });
   const dialog = modal.element;
@@ -56,7 +56,7 @@ export function mountStatePreview(trigger: HTMLButtonElement) {
       }
       if (index === lastClip && frame === lastFrame) return;
       if (index !== lastClip) {
-        status.textContent = lastClip < 0 ? "Starting clip · " + clip.name : clips[lastClip]!.name + " → " + clip.name;
+        status.textContent = lastClip < 0 ? "Starting Clip · " + clip.name : clips[lastClip]!.name + " → " + clip.name;
         name.textContent = clip.name;
         buttons.forEach((b, i) => b.ariaPressed = String(index === i));
         if (list.scrollHeight > list.clientHeight) buttons[index]!.scrollIntoView({ block: "nearest" });

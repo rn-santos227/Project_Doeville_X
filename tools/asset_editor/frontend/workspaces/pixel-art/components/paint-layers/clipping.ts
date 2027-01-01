@@ -1,3 +1,4 @@
+import { blendChannel } from "./blend-model.js";
 import type { Layer } from "../../paint-model.js";
 
 // Source-atop in straight RGBA. The base supplies all coverage, including
@@ -8,7 +9,9 @@ export function clipOnto(pixels: Uint8ClampedArray, detail: Layer) {
     if (!pixels[i + 3] || !detail.pixels[i + 3]) continue;
     const amount = detail.pixels[i + 3]! / 255 * detail.opacity;
     for (let c = i; c < i + 3; c++) {
-      pixels[c] = pixels[c]! + (detail.pixels[c]! - pixels[c]!) * amount;
+      const base = pixels[c]!, paint = detail.pixels[c]!;
+      pixels[c] = detail.blend === "additive" ? base + paint * amount :
+        base + (blendChannel(base, paint, detail.blend) - base) * amount;
     }
   }
 }
@@ -19,7 +22,7 @@ export function* compositeLayers(layers: Layer[]) {
     if (base.group?.hidden || base.clipped || !base.visible || !base.opacity) continue;
     const pixels = base.pixels.slice();
     while (layers[i + 1]?.clipped) clipOnto(pixels, layers[++i]!);
-    yield { pixels, opacity: base.opacity };
+    yield { pixels, opacity: base.opacity, blend: base.blend };
   }
 }
 

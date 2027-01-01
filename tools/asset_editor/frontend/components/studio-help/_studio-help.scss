@@ -1,0 +1,40 @@
+#studio-help {
+  width: min(940px, calc(100% - 24px));
+  height: min(710px, calc(100dvh - 24px));
+  overflow: hidden;
+  &[open], .modal-body { display: flex; flex-direction: column; }
+  .modal-body { padding: 0; min-height: 0; flex: 1; }
+  .modal-header { padding: 15px 20px; align-items: center; }
+  .docs-search {
+    display: flex; align-items: center; gap: 14px; padding: 12px 20px;
+    border-bottom: 1px solid var(--studio-border);
+    span { color: var(--studio-muted); white-space: nowrap; font-size: 12px; }
+    input { flex: 1; min-width: 0; }
+  }
+  .docs-layout { display: grid; grid-template-columns: 245px 1fr; flex: 1; min-height: 0; }
+  nav, .docs-reader { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  nav {
+    padding: 16px 12px; background: var(--studio-inset); border-right: 1px solid var(--studio-border);
+    div + div { margin-top: 16px; }
+    h4 { display: flex; gap: 8px; align-items: center; margin: 0 6px 6px; font-size: 13px; }
+    svg { width: 16px; height: 16px; color: var(--studio-accent); }
+    button { width: 100%; padding: 6px 8px 6px 30px; justify-content: start; text-align: left; white-space: normal; color: var(--studio-muted); }
+    button[aria-current], button:hover { background: var(--studio-success-surface); color: var(--studio-accent); }
+  }
+  .docs-reader {
+    padding: 24px 30px; font-size: 14px; line-height: 1.65;
+    h4 { color: var(--studio-accent); font-size: 13px; margin: 0 0 8px; }
+    h3 { font-size: 23px; line-height: 1.25; margin: 0 0 18px; }
+    p { margin: 0 0 16px; }
+    dl { display: grid; grid-template-columns: minmax(110px, 1fr) 2fr; gap: 10px 16px; }
+    dt { font: 12px/1.6 var(--studio-mono); background: var(--studio-inset); border: 1px solid var(--studio-border); border-radius: 5px; padding: 2px 7px; place-self: start; }
+    dd { margin: 0; }
+    mark { color: #152118; background: var(--studio-accent); border-radius: 2px; }
+  }
+  @media (max-width: 680px) {
+    .docs-layout { grid-template-columns: 1fr; grid-template-rows: 30% 1fr; }
+    nav { border-bottom: 1px solid var(--studio-border); }
+    .docs-reader { padding: 16px; }
+    .docs-reader dl { grid-template-columns: 1fr; gap: 6px; }
+  }
+}

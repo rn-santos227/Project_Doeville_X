@@ -20,3 +20,6 @@
 .paint-surface #paint-ghosts[hidden] { display: none; }
 
 #paint-strip-list { position: relative; }
+
+#paint-strip-list button[data-current] { box-shadow: inset 0 -3px var(--studio-accent); }
+#paint-strip-count { color: var(--studio-accent); }
